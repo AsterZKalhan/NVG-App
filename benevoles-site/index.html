@@ -375,6 +375,7 @@
             <select id="questionKind" class="bg-[#07090e] border border-[#1f293d] rounded-xl px-3 py-3 text-sm text-white">
               <option value="text">Réponse libre</option>
               <option value="choice">Choix dans une liste</option>
+              <option value="multi">Plusieurs choix dans une liste</option>
               <option value="yesno">Oui / Non</option>
             </select>
             <select id="questionTarget" class="bg-[#07090e] border border-[#1f293d] rounded-xl px-3 py-3 text-sm text-white">
@@ -383,7 +384,7 @@
               <option value="users">Des bénévoles en particulier</option>
             </select>
           </div>
-          <input id="questionChoices" maxlength="500" placeholder="Choix séparés par une virgule, si la réponse est une liste" class="w-full bg-[#07090e] border border-[#1f293d] rounded-xl px-4 py-3 text-sm text-white">
+          <input id="questionChoices" maxlength="500" placeholder="Choix séparés par une virgule" class="hidden w-full bg-[#07090e] border border-[#1f293d] rounded-xl px-4 py-3 text-sm text-white">
           <select id="questionSector" class="hidden bg-[#07090e] border border-[#1f293d] rounded-xl px-3 py-3 text-sm text-white"></select>
           <div id="questionUsers" class="hidden max-h-40 overflow-auto rounded-xl border border-[#1f293d] bg-[#07090e] p-3 space-y-1"></div>
           <div class="flex flex-wrap items-center gap-3">

@@ -878,11 +878,18 @@ function renderMyQuestions(list) {
     return;
   }
   $('myQuestions').innerHTML = list.map((item) => {
+    const selected = new Set(String(item.answer || '').split(',').map((choice) => choice.trim()));
     const field = item.kind === 'yesno'
       ? `<select data-answer class="w-full bg-[#07090e] border border-[#1f293d] rounded-xl px-3 py-2 text-sm text-white"><option value="">Choisir</option><option ${item.answer === 'Oui' ? 'selected' : ''}>Oui</option><option ${item.answer === 'Non' ? 'selected' : ''}>Non</option></select>`
       : item.kind === 'choice'
         ? `<select data-answer class="w-full bg-[#07090e] border border-[#1f293d] rounded-xl px-3 py-2 text-sm text-white"><option value="">Choisir</option>${(item.choices || []).map((choice) => `<option ${item.answer === choice ? 'selected' : ''}>${escapeHtml(choice)}</option>`).join('')}</select>`
-        : `<input data-answer type="text" maxlength="2000" value="${escapeHtml(item.answer || '')}" class="w-full bg-[#07090e] border border-[#1f293d] rounded-xl px-3 py-2 text-sm text-white">`;
+        : item.kind === 'multi'
+          ? `<div class="space-y-1">${(item.choices || []).map((choice) => `
+              <label class="flex items-center gap-2 text-sm text-gray-200">
+                <input type="checkbox" data-answer-choice value="${escapeHtml(choice)}" ${selected.has(choice) ? 'checked' : ''} class="accent-red-600">
+                ${escapeHtml(choice)}
+              </label>`).join('')}</div>`
+          : `<input data-answer type="text" maxlength="2000" value="${escapeHtml(item.answer || '')}" class="w-full bg-[#07090e] border border-[#1f293d] rounded-xl px-3 py-2 text-sm text-white">`;
     return `
       <article class="rounded-2xl border border-[#1f293d] bg-[#121722] p-4 space-y-2" data-question="${escapeHtml(item.id)}">
         <p class="text-sm font-black text-white">${escapeHtml(item.label)} ${item.answer ? '' : '<span class="text-[10px] text-red-400">À répondre</span>'}</p>
@@ -1153,6 +1160,7 @@ function resetQuestionForm() {
   $('questionId').value = '';
   $('questionSector').classList.add('hidden');
   $('questionUsers').classList.add('hidden');
+  $('questionChoices').classList.add('hidden');
   $('questionCancel').classList.add('hidden');
   fillQuestionUsers();
 }
@@ -1290,7 +1298,7 @@ $('questionTarget').addEventListener('change', () => {
 });
 
 $('questionKind').addEventListener('change', () => {
-  $('questionChoices').classList.toggle('hidden', $('questionKind').value !== 'choice');
+  $('questionChoices').classList.toggle('hidden', !['choice', 'multi'].includes($('questionKind').value));
 });
 
 $('questionForm').addEventListener('input', () => flashNotice($('questionStatus'), ''));
@@ -1349,7 +1357,7 @@ $('questionAdminList').addEventListener('click', async (event) => {
     $('questionKind').value = item.kind;
     $('questionTarget').value = item.target;
     $('questionChoices').value = (item.choices || []).join(', ');
-    $('questionChoices').classList.toggle('hidden', item.kind !== 'choice');
+    $('questionChoices').classList.toggle('hidden', !['choice', 'multi'].includes(item.kind));
     $('questionSector').value = item.sector || $('questionSector').value;
     $('questionSector').classList.toggle('hidden', item.target !== 'sector');
     $('questionUsers').classList.toggle('hidden', item.target !== 'users');
@@ -1375,9 +1383,12 @@ $('myQuestions').addEventListener('click', async (event) => {
   const button = event.target.closest('[data-send-answer]');
   if (!button) return;
   const article = button.closest('[data-question]');
+  const checked = [...article.querySelectorAll('[data-answer-choice]:checked')].map((input) => input.value);
+  const field = article.querySelector('[data-answer]');
+  const answer = checked.length ? checked.join(', ') : (field ? field.value.trim() : '');
   const { error } = await supabaseClient.rpc('nvg_volunteer_answer', {
     p_question: article.dataset.question,
-    p_answer: article.querySelector('[data-answer]').value.trim()
+    p_answer: answer
   });
   if (error) {
     button.insertAdjacentText('afterend', ' ' + error.message);
