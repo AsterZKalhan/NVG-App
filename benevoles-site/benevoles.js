@@ -236,7 +236,10 @@ async function loadSession() {
     await loadCalendar();
     await loadApplicants();
   }
-  if (isVolunteer || isAdmin) showSpace(isVolunteer ? 'fiche' : 'planning');
+  if (isVolunteer || isAdmin) {
+    const saved = spaceFromUrl();
+    showSpace(saved || (isVolunteer ? 'fiche' : 'planning'), { replace: true });
+  }
   justConfirmed = false;
 }
 
@@ -551,7 +554,14 @@ function dayLabel(day) {
   return eventDays.find((item) => item.day === dayText(day))?.label || dayText(day);
 }
 
-function showSpace(name) {
+function spaceFromUrl() {
+  const name = new URLSearchParams(window.location.search).get('tab');
+  const button = name && document.querySelector(`[data-space="${name}"]`);
+  if (!button || button.classList.contains('hidden')) return null;
+  return name;
+}
+
+function showSpace(name, options = {}) {
   const panels = {
     fiche: 'volunteerSection',
     tournois: 'tournoisSection',
@@ -563,6 +573,7 @@ function showSpace(name) {
     questions: 'questionsSection',
     admin: 'adminSection'
   };
+  if (!panels[name]) return;
   document.querySelectorAll('.space-panel').forEach((panel) => panel.classList.add('hidden'));
   $(panels[name])?.classList.remove('hidden');
   document.querySelectorAll('.space-tab').forEach((button) => {
@@ -571,7 +582,22 @@ function showSpace(name) {
     button.classList.toggle('text-white', on);
     button.classList.toggle('border-red-600', on);
   });
+  if (options.remember === false) return;
+  const url = new URL(window.location.href);
+  url.searchParams.delete('confirmed');
+  url.searchParams.set('tab', name);
+  const next = url.pathname + url.search;
+  const current = window.location.pathname + window.location.search;
+  if (current === next) return;
+  const state = { tab: name };
+  if (options.replace) window.history.replaceState(state, '', next);
+  else window.history.pushState(state, '', next);
 }
+
+window.addEventListener('popstate', () => {
+  const name = spaceFromUrl();
+  if (name) showSpace(name, { remember: false });
+});
 
 function fillPlanningSelects() {
   const sectorOptions = ROLES.map((role) => `<option value="${role.id}">${escapeHtml(role.label)}</option>`).join('');
