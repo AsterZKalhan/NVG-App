@@ -650,11 +650,24 @@ function renderMyMessages(list) {
     return;
   }
   $('myMessages').innerHTML = list.map((item) => `
-    <article class="rounded-xl border border-[#1f293d] bg-[#121722] px-4 py-3 space-y-1">
-      <p class="text-sm font-black text-white">${escapeHtml(item.subject)}</p>
+    <article class="rounded-xl border border-[#1f293d] bg-[#121722] px-4 py-3 space-y-1" data-message="${escapeHtml(item.id)}">
+      <div class="flex items-start justify-between gap-3">
+        <p class="text-sm font-black text-white">${escapeHtml(item.subject)}</p>
+        <button type="button" data-delete-message class="text-[11px] font-bold text-red-400">Supprimer</button>
+      </div>
       <p class="text-xs text-gray-300">${escapeHtml(item.body)}</p>
       <p class="text-xs ${item.reply ? 'text-emerald-300' : 'text-gray-500'}">${item.reply ? 'Réponse : ' + escapeHtml(item.reply) : 'En attente d\'une réponse.'}</p>
     </article>`).join('');
+}
+
+async function deleteMessage(id, reload) {
+  if (!window.confirm('Supprimer ce message ?')) return;
+  const { error } = await supabaseClient.rpc('nvg_volunteer_delete_message', { p_id: id });
+  if (error) {
+    window.alert(error.message);
+    return;
+  }
+  await reload();
 }
 
 function renderMyQuestions(list) {
@@ -762,14 +775,31 @@ function renderInbox(list) {
     $('inboxList').innerHTML = '<p class="text-xs text-gray-500 italic">Aucun message.</p>';
     return;
   }
-  $('inboxList').innerHTML = list.map((item) => `
-    <article class="rounded-2xl border border-[#1f293d] bg-[#121722] p-4 space-y-2" data-message="${escapeHtml(item.id)}">
-      <p class="text-sm font-black text-white">${escapeHtml(item.subject)}</p>
-      <p class="text-[11px] text-gray-400">${escapeHtml(item.name || '')} · ${escapeHtml(item.email || '')}</p>
-      <p class="text-xs text-gray-300">${escapeHtml(item.body)}</p>
-      <textarea data-reply rows="2" class="w-full bg-[#07090e] border border-[#1f293d] rounded-xl px-3 py-2 text-xs text-white" placeholder="Réponse">${escapeHtml(item.reply || '')}</textarea>
-      <button type="button" data-send-reply class="px-4 py-2 bg-amber-500 hover:bg-amber-400 text-black font-black text-xs rounded-lg">Répondre</button>
-    </article>`).join('');
+  const groups = new Map();
+  list.forEach((item) => {
+    const key = item.user_id || item.email || item.name || item.id;
+    if (!groups.has(key)) groups.set(key, { name: item.name, email: item.email, latest: item.created_at, messages: [] });
+    const group = groups.get(key);
+    group.messages.push(item);
+    if (String(item.created_at) > String(group.latest)) group.latest = item.created_at;
+  });
+  const people = [...groups.values()].sort((a, b) => String(b.latest).localeCompare(String(a.latest)));
+  $('inboxList').innerHTML = people.map((group) => `
+    <details open class="rounded-2xl border border-[#1f293d] bg-[#07090e] p-4 space-y-3">
+      <summary class="cursor-pointer text-sm font-black text-white">${escapeHtml(group.name || 'Sans pseudo')} <span class="text-[11px] font-bold text-gray-400">${escapeHtml(group.email || '')} · ${group.messages.length} message${group.messages.length > 1 ? 's' : ''}</span></summary>
+      <div class="space-y-3 pt-3">
+        ${group.messages.map((item) => `
+          <article class="rounded-2xl border border-[#1f293d] bg-[#121722] p-4 space-y-2" data-message="${escapeHtml(item.id)}">
+            <div class="flex items-start justify-between gap-3">
+              <p class="text-sm font-black text-white">${escapeHtml(item.subject)}</p>
+              <button type="button" data-delete-message class="text-[11px] font-bold text-red-400">Supprimer</button>
+            </div>
+            <p class="text-xs text-gray-300">${escapeHtml(item.body)}</p>
+            <textarea data-reply rows="2" class="w-full bg-[#07090e] border border-[#1f293d] rounded-xl px-3 py-2 text-xs text-white" placeholder="Réponse">${escapeHtml(item.reply || '')}</textarea>
+            <button type="button" data-send-reply class="px-4 py-2 bg-amber-500 hover:bg-amber-400 text-black font-black text-xs rounded-lg">Répondre</button>
+          </article>`).join('')}
+      </div>
+    </details>`).join('');
 }
 
 async function loadInbox() {
@@ -930,10 +960,28 @@ $('contactForm').addEventListener('submit', async (event) => {
   if (isAdmin) await loadInbox();
 });
 
-$('inboxList').addEventListener('click', async (event) => {
-  const button = event.target.closest('[data-send-reply]');
+$('myMessages').addEventListener('click', (event) => {
+  const button = event.target.closest('[data-delete-message]');
   if (!button) return;
   const article = button.closest('[data-message]');
+  deleteMessage(article.dataset.message, async () => {
+    await loadVolunteerSpace();
+    if (isAdmin) await loadInbox();
+  });
+});
+
+$('inboxList').addEventListener('click', async (event) => {
+  const article = event.target.closest('[data-message]');
+  if (!article) return;
+  if (event.target.closest('[data-delete-message]')) {
+    await deleteMessage(article.dataset.message, async () => {
+      await loadInbox();
+      if (isVolunteer) await loadVolunteerSpace();
+    });
+    return;
+  }
+  const button = event.target.closest('[data-send-reply]');
+  if (!button) return;
   const { error } = await supabaseClient.rpc('nvg_volunteer_reply_message', {
     p_id: article.dataset.message,
     p_reply: article.querySelector('[data-reply]').value.trim()
