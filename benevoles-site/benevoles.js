@@ -598,7 +598,7 @@ function fillPlanningSelects() {
   const dayOptions = eventDays.map((day) => `<option value="${day.day}">${escapeHtml(day.label)}</option>`).join('');
   const slotOptions = SLOTS.map((slot) => `<option value="${slot.id}">${escapeHtml(slot.label)}</option>`).join('');
   $('activitySector').innerHTML = sectorOptions;
-  $('activityDay').innerHTML = dayOptions;
+  $('activityDay').innerHTML = dayOptions || '<option value="">Aucune date</option>';
   $('activitySlot').innerHTML = slotOptions;
   $('planningSector').innerHTML = `<option value="">Tous les secteurs</option>${sectorOptions}`;
   $('planningDay').innerHTML = `<option value="">Toutes les dates</option>${dayOptions}`;
