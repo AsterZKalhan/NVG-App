@@ -1093,11 +1093,24 @@ $('questionKind').addEventListener('change', () => {
   $('questionChoices').classList.toggle('hidden', $('questionKind').value !== 'choice');
 });
 
+let questionStatusTimer = 0;
+function setQuestionStatus(message, temporary) {
+  $('questionStatus').textContent = message;
+  window.clearTimeout(questionStatusTimer);
+  if (temporary) {
+    questionStatusTimer = window.setTimeout(() => {
+      $('questionStatus').textContent = '';
+    }, 2000);
+  }
+}
+
+$('questionForm').addEventListener('input', () => setQuestionStatus(''));
+
 $('questionForm').addEventListener('submit', async (event) => {
   event.preventDefault();
   const users = [...document.querySelectorAll('[data-question-user]:checked')].map((input) => input.dataset.questionUser);
   const choices = $('questionChoices').value.split(',').map((choice) => choice.trim()).filter(Boolean);
-  $('questionStatus').textContent = 'Enregistrement…';
+  setQuestionStatus('Enregistrement…');
   const { error } = await supabaseClient.rpc('nvg_volunteer_question_save', {
     p_id: $('questionId').value || null,
     p_label: $('questionLabel').value.trim(),
@@ -1108,7 +1121,7 @@ $('questionForm').addEventListener('submit', async (event) => {
     p_sector: $('questionSector').value,
     p_users: users
   });
-  $('questionStatus').textContent = error ? 'Enregistrement impossible : ' + error.message : 'Question enregistrée.';
+  setQuestionStatus(error ? 'Enregistrement impossible : ' + error.message : 'Question enregistrée.', !error);
   if (!error) {
     resetQuestionForm();
     await loadQuestionAdmin();
@@ -1140,7 +1153,7 @@ $('questionAdminList').addEventListener('click', async (event) => {
   if (event.target.closest('[data-delete-question]')) {
     if (!window.confirm('Supprimer cette question et ses réponses ?')) return;
     const { error } = await supabaseClient.rpc('nvg_volunteer_question_delete', { p_id: article.dataset.adminQuestion });
-    $('questionStatus').textContent = error ? error.message : 'Question supprimée.';
+    setQuestionStatus(error ? error.message : 'Question supprimée.', !error);
     if (!error) await loadQuestionAdmin();
   }
 });
