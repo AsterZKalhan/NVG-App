@@ -71,17 +71,9 @@ security definer
 set search_path = public
 as $$
 begin
-  update public.nvg_volunteers v
-     set volunteer_title = case
-       when v.status = 'confirmed'
-         or exists (
-           select 1 from public.nvg_volunteer_applications a
-           where a.user_id = v.user_id and a.status = 'accepted'
-         )
-       then 'viking'
-       else 'petit'
-     end
-   where v.user_id = p_user;
+  update public.nvg_volunteers
+     set volunteer_title = 'petit'
+   where user_id = p_user;
 end;
 $$;
 

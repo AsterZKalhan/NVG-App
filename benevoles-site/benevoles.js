@@ -242,15 +242,15 @@ async function loadSession() {
 }
 
 async function loadSheet(profile) {
-  paintRoles([]);
   if (profile) {
     $('sheetName').value = profile.name || '';
     $('sheetFirstName').value = profile.first_name || '';
     $('sheetLastName').value = profile.last_name || '';
-    $('sheetBirth').value = profile.birth_date || '';
+    $('sheetAge').value = ageFromBirth(profile.birth_date);
+    $('sheetEmail').value = currentUser.email || '';
   }
   const { data, error } = await supabaseClient.from('nvg_volunteers')
-    .select('phone, city, roles, availability, comment, emergency_name, emergency_phone, status, admin_note, volunteer_title')
+    .select('city, status, admin_note, age, contact_email')
     .eq('user_id', currentUser.id)
     .maybeSingle();
   if (error) {
@@ -258,17 +258,11 @@ async function loadSheet(profile) {
     return;
   }
   if (!data) return;
-  $('sheetPhone').value = data.phone || '';
   $('sheetCity').value = data.city || '';
-  $('sheetAvailability').value = data.availability || '';
-  $('sheetComment').value = data.comment || '';
-  $('sheetEmergencyName').value = data.emergency_name || '';
-  $('sheetEmergencyPhone').value = data.emergency_phone || '';
-  paintRoles(data.roles || []);
-  $('myStatus').textContent = statusLabel(data.status);
-  if (isVolunteer && !isAdmin) {
-    $('accountRank').textContent = data.volunteer_title === 'viking' ? 'Viking Bénévole' : 'Petit Viking Bénévole';
-  }
+  if (data.age) $('sheetAge').value = data.age;
+  if (data.contact_email) $('sheetEmail').value = data.contact_email;
+  $('myStatus').textContent = data.status === 'confirmed' ? 'Membre confirmé' : statusLabel(data.status);
+  $('accountRank').textContent = isAdmin ? 'Organisation' : 'Petit Viking Bénévole';
   const note = $('adminNotePublic');
   if (data.admin_note) {
     note.textContent = 'Message de l\'organisation : ' + data.admin_note;
@@ -440,26 +434,21 @@ $('sheetForm').addEventListener('submit', async (event) => {
   event.preventDefault();
   const status = $('sheetStatus');
   status.textContent = 'Enregistrement…';
-  const { error } = await supabaseClient.rpc('nvg_volunteer_save', {
+  const { error } = await supabaseClient.rpc('nvg_volunteer_save_identity', {
     p_name: $('sheetName').value.trim(),
     p_first_name: $('sheetFirstName').value.trim(),
     p_last_name: $('sheetLastName').value.trim(),
-    p_birth_date: $('sheetBirth').value,
-    p_phone: $('sheetPhone').value.trim(),
+    p_age: Number($('sheetAge').value),
     p_city: $('sheetCity').value.trim(),
-    p_roles: selectedRoles(),
-    p_availability: $('sheetAvailability').value.trim(),
-    p_comment: $('sheetComment').value.trim(),
-    p_emergency_name: $('sheetEmergencyName').value.trim(),
-    p_emergency_phone: $('sheetEmergencyPhone').value.trim()
+    p_email: $('sheetEmail').value.trim()
   });
   if (error) {
     status.textContent = 'Enregistrement impossible : ' + (error.message || error);
     return;
   }
-  status.textContent = 'Fiche enregistrée.';
+  status.textContent = 'Enregistré.';
   $('accountName').textContent = $('sheetName').value.trim();
-  if (isAdmin) await loadAdmin();
+  $('myStatus').textContent = 'Membre confirmé';
 });
 
 $('confirmSubmit').addEventListener('click', async () => {
@@ -1025,7 +1014,6 @@ $('myQuestions').addEventListener('click', async (event) => {
 });
 
 window.showAuthForm = showAuthForm;
-paintRoles([]);
 
 function frDay(value) {
   const day = dayText(value);
@@ -1062,7 +1050,7 @@ function renderCalendar() {
   list.innerHTML = calendarRows.map((row) => {
     const open = Array.isArray(row.days) && row.days.length > 0;
     const status = row.application_status === 'accepted'
-      ? 'Présence validée'
+      ? 'Bénévole confirmé'
       : row.application_status === 'pending'
         ? 'Candidature envoyée'
         : row.application_status === 'refused'
@@ -1126,6 +1114,19 @@ function ageFromBirth(value) {
   return age >= 10 ? String(age) : '';
 }
 
+function sheetIdentity() {
+  const identity = {
+    last_name: $('sheetLastName').value.trim(),
+    first_name: $('sheetFirstName').value.trim(),
+    pseudo: $('sheetName').value.trim(),
+    age: Number($('sheetAge').value),
+    city: $('sheetCity').value.trim(),
+    email: $('sheetEmail').value.trim()
+  };
+  if (!identity.last_name || !identity.first_name || !identity.pseudo || !identity.city || !identity.email || identity.age < 10) return null;
+  return identity;
+}
+
 function rollApplyCaptcha() {
   const left = 2 + Math.floor(Math.random() * 8);
   const right = 1 + Math.floor(Math.random() * 8);
@@ -1140,19 +1141,17 @@ function openApply(id) {
   $('applyForm').classList.remove('hidden');
   $('applyTournament').value = id;
   $('applyTitle').textContent = 'Candidature — ' + (row.name || '');
-  $('applyLastName').value = $('sheetLastName')?.value || '';
-  $('applyPseudo').value = $('sheetName')?.value || '';
-  $('applyFirstName').value = $('sheetFirstName')?.value || '';
-  $('applyEmail').value = currentUser?.email || '';
-  $('applyAge').value = ageFromBirth($('sheetBirth')?.value);
-  $('applyCity').value = $('sheetCity')?.value || '';
-  $('applyPhone').value = $('sheetPhone')?.value || '';
+  const identity = sheetIdentity();
+  $('applyIdentity').textContent = identity
+    ? identity.first_name + ' ' + identity.last_name + ' · ' + identity.pseudo + ' · ' + identity.age + ' ans · ' + identity.city + ' · ' + identity.email
+    : 'Complète d\'abord nom, prénom, pseudo, âge, ville et mail sur ta fiche.';
+  $('applyHoney').value = '';
   $('applyNote').value = '';
   $('applyExperienceText').value = '';
   $('applyExperienceText').classList.add('hidden');
   $('applyStatus').textContent = '';
   $('applyHoney').value = '';
-  const chosenInterests = new Set(selectedRoles());
+  const chosenInterests = new Set();
   $('applyInterests').innerHTML = ROLES.map((role) => `
     <label class="inline-flex items-center gap-2 px-3 py-2 rounded-xl border border-[#1f293d] bg-[#07090e] text-xs text-gray-200">
       <input type="checkbox" name="applyInterest" value="${role.id}" ${chosenInterests.has(role.id) ? 'checked' : ''} class="accent-red-600">
@@ -1186,7 +1185,7 @@ function renderApplicants(rows) {
   }
   list.innerHTML = rows.map((item) => {
     const slots = (item.slots || []).map((slot) => frDay(slot.day) + ' · ' + (slot.slot === 'matin' ? 'matin' : 'après-midi')).join('<br>');
-    const state = item.status === 'accepted' ? 'Présence validée' : item.status === 'refused' ? 'Refusée' : 'En attente';
+    const state = item.status === 'accepted' ? 'Bénévole confirmé' : item.status === 'refused' ? 'Refusée' : 'En attente';
     return `
       <details class="rounded-2xl border border-[#1f293d] bg-[#121722] p-4" data-applicant="${escapeHtml(item.id)}">
         <summary class="cursor-pointer text-sm font-black text-white">${escapeHtml(item.first_name || '')} · ${escapeHtml(item.pseudo || '')} · ${escapeHtml(String(item.age || ''))} ans</summary>
@@ -1229,11 +1228,6 @@ $('applyAll').addEventListener('change', () => {
   document.querySelectorAll('[data-apply-slot]').forEach((input) => { input.checked = $('applyAll').checked; });
 });
 
-$('rolesAll').addEventListener('change', () => {
-  document.querySelectorAll('#roleChoices input[name="role"]').forEach((input) => { input.checked = $('rolesAll').checked; });
-});
-$('roleChoices').addEventListener('change', () => syncAllBox('rolesAll', '#roleChoices input[name="role"]'));
-
 $('applyInterestAll').addEventListener('change', () => {
   document.querySelectorAll('#applyInterests input[name="applyInterest"]').forEach((input) => { input.checked = $('applyInterestAll').checked; });
 });
@@ -1271,6 +1265,11 @@ $('applyForm').addEventListener('submit', async (event) => {
     return { day, slot };
   });
   const interests = [...document.querySelectorAll('#applyInterests input[name="applyInterest"]:checked')].map((input) => input.value);
+  const identity = sheetIdentity();
+  if (!identity) {
+    $('applyStatus').textContent = 'Complète nom, prénom, pseudo, âge, ville et mail sur ta fiche.';
+    return;
+  }
   if (!interests.length) {
     $('applyStatus').textContent = 'Choisis au moins un secteur.';
     return;
@@ -1283,12 +1282,12 @@ $('applyForm').addEventListener('submit', async (event) => {
   const { error } = await supabaseClient.rpc('nvg_volunteer_apply', {
     p_payload: {
       tournament_id: $('applyTournament').value,
-      last_name: $('applyLastName').value.trim(),
-      pseudo: $('applyPseudo').value.trim(),
-      first_name: $('applyFirstName').value.trim(),
-      email: $('applyEmail').value.trim(),
-      age: Number($('applyAge').value),
-      city: $('applyCity').value.trim(),
+      last_name: identity.last_name,
+      pseudo: identity.pseudo,
+      first_name: identity.first_name,
+      email: identity.email,
+      age: identity.age,
+      city: identity.city,
       interests,
       slots,
       experience: experience === 'yes',
