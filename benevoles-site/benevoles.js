@@ -27,6 +27,17 @@ let chosenEvent = null;
 let sheetPhotoFile = null;
 let sheetPhotoRemove = false;
 
+function flashNotice(element, message, isError) {
+  if (!element) return;
+  element.textContent = message || '';
+  window.clearTimeout(element._noticeTimer);
+  if (message && !isError) {
+    element._noticeTimer = window.setTimeout(() => {
+      if (element.textContent === message) element.textContent = '';
+    }, 2000);
+  }
+}
+
 function volunteerPhotoUrl(path) {
   if (!path) return '';
   return SUPABASE_URL + '/storage/v1/object/public/volunteers/' + String(path).split('/').map(encodeURIComponent).join('/');
@@ -401,7 +412,7 @@ async function saveAdminRow(article) {
     row.admin_note = note.trim() || null;
   }
   renderAdmin();
-  $('adminStatus').textContent = 'Note enregistrée.';
+  flashNotice($('adminStatus'), 'Note enregistrée.');
 }
 
 $('loginForm').addEventListener('submit', async (event) => {
@@ -507,7 +518,7 @@ $('sheetForm').addEventListener('submit', async (event) => {
     status.textContent = 'Fiche enregistrée, photo impossible : ' + (err.message || err);
     return;
   }
-  status.textContent = 'Enregistré.';
+  flashNotice(status, 'Enregistré.');
   $('accountName').textContent = $('sheetName').value.trim();
 });
 
@@ -751,12 +762,19 @@ function renderMyMessages(list) {
     </article>`).join('');
 }
 
-async function deleteMessage(id, reload) {
+async function deleteMessage(article, reload) {
   if (!window.confirm('Supprimer ce message ?')) return;
-  const { error } = await supabaseClient.rpc('nvg_volunteer_delete_message', { p_id: id });
+  const { error } = await supabaseClient.rpc('nvg_volunteer_delete_message', { p_id: article.dataset.message });
   if (error) {
     window.alert(error.message);
     return;
+  }
+  const group = article.closest('details');
+  const inInbox = Boolean(article.closest('#inboxList'));
+  article.remove();
+  if (group && !group.querySelector('[data-message]')) group.remove();
+  if (inInbox && !$('inboxList').querySelector('[data-message]')) {
+    $('inboxList').innerHTML = '<p class="text-xs text-gray-500 italic">Aucun message.</p>';
   }
   await reload();
 }
@@ -973,15 +991,15 @@ $('presenceSave').addEventListener('click', async () => {
     const [day, slot] = input.dataset.presence.split('|');
     return { day, slot };
   });
-  $('presenceStatus').textContent = 'Enregistrement…';
+  flashNotice($('presenceStatus'), 'Enregistrement…', true);
   const { error } = await supabaseClient.rpc('nvg_volunteer_set_presence', { p_items: items });
-  $('presenceStatus').textContent = error ? 'Enregistrement impossible : ' + error.message : 'Présences enregistrées.';
+  flashNotice($('presenceStatus'), error ? 'Enregistrement impossible : ' + error.message : 'Présences enregistrées.', !!error);
   if (!error && isAdmin) await loadPlanning();
 });
 
 $('activityForm').addEventListener('submit', async (event) => {
   event.preventDefault();
-  $('activityStatus').textContent = 'Enregistrement…';
+  flashNotice($('activityStatus'), 'Enregistrement…', true);
   const { error } = await supabaseClient.rpc('nvg_volunteer_activity_save', {
     p_id: $('activityId').value || null,
     p_sector: $('activitySector').value,
@@ -991,7 +1009,7 @@ $('activityForm').addEventListener('submit', async (event) => {
     p_details: $('activityDetails').value.trim(),
     p_needed: Number($('activityNeeded').value)
   });
-  $('activityStatus').textContent = error ? 'Enregistrement impossible : ' + error.message : 'Activité enregistrée.';
+  flashNotice($('activityStatus'), error ? 'Enregistrement impossible : ' + error.message : 'Activité enregistrée.', !!error);
   if (!error) {
     resetActivityForm();
     await loadPlanning();
@@ -1022,31 +1040,37 @@ $('planningBoard').addEventListener('click', async (event) => {
   if (event.target.closest('[data-delete-activity]')) {
     if (!window.confirm('Supprimer cette activité ?')) return;
     const { error } = await supabaseClient.rpc('nvg_volunteer_activity_delete', { p_id: id });
-    $('activityStatus').textContent = error ? error.message : 'Activité supprimée.';
-    if (!error) await loadPlanning();
+    flashNotice($('activityStatus'), error ? error.message : 'Activité supprimée.', !!error);
+    if (!error) {
+      article.remove();
+      if (!$('planningBoard').querySelector('[data-activity]')) {
+        $('planningBoard').innerHTML = '<p class="text-xs text-gray-500 italic">Aucune activité pour ce filtre.</p>';
+      }
+      await loadPlanning();
+    }
     return;
   }
   if (event.target.closest('[data-save-members]')) {
     const users = [...article.querySelectorAll('[data-member]:checked')].map((input) => input.dataset.member);
     const { error } = await supabaseClient.rpc('nvg_volunteer_activity_set_members', { p_id: id, p_users: users });
-    $('activityStatus').textContent = error ? error.message : 'Équipe enregistrée.';
+    flashNotice($('activityStatus'), error ? error.message : 'Équipe enregistrée.', !!error);
     if (!error) await loadPlanning();
   }
 });
 
 $('contactForm').addEventListener('submit', async (event) => {
   event.preventDefault();
-  $('contactStatus').textContent = 'Envoi…';
+  flashNotice($('contactStatus'), 'Envoi…', true);
   const { error } = await supabaseClient.rpc('nvg_volunteer_send_message', {
     p_subject: $('contactSubject').value.trim(),
     p_body: $('contactBody').value.trim()
   });
   if (error) {
-    $('contactStatus').textContent = 'Envoi impossible : ' + error.message;
+    flashNotice($('contactStatus'), 'Envoi impossible : ' + error.message, true);
     return;
   }
   $('contactForm').reset();
-  $('contactStatus').textContent = 'Message envoyé.';
+  flashNotice($('contactStatus'), 'Message envoyé.');
   await loadVolunteerSpace();
   if (isAdmin) await loadInbox();
 });
@@ -1055,7 +1079,7 @@ $('myMessages').addEventListener('click', (event) => {
   const button = event.target.closest('[data-delete-message]');
   if (!button) return;
   const article = button.closest('[data-message]');
-  deleteMessage(article.dataset.message, async () => {
+  deleteMessage(article, async () => {
     await loadVolunteerSpace();
     if (isAdmin) await loadInbox();
   });
@@ -1065,7 +1089,7 @@ $('inboxList').addEventListener('click', async (event) => {
   const article = event.target.closest('[data-message]');
   if (!article) return;
   if (event.target.closest('[data-delete-message]')) {
-    await deleteMessage(article.dataset.message, async () => {
+    await deleteMessage(article, async () => {
       await loadInbox();
       if (isVolunteer) await loadVolunteerSpace();
     });
@@ -1093,24 +1117,13 @@ $('questionKind').addEventListener('change', () => {
   $('questionChoices').classList.toggle('hidden', $('questionKind').value !== 'choice');
 });
 
-let questionStatusTimer = 0;
-function setQuestionStatus(message, temporary) {
-  $('questionStatus').textContent = message;
-  window.clearTimeout(questionStatusTimer);
-  if (temporary) {
-    questionStatusTimer = window.setTimeout(() => {
-      $('questionStatus').textContent = '';
-    }, 2000);
-  }
-}
-
-$('questionForm').addEventListener('input', () => setQuestionStatus(''));
+$('questionForm').addEventListener('input', () => flashNotice($('questionStatus'), ''));
 
 $('questionForm').addEventListener('submit', async (event) => {
   event.preventDefault();
   const users = [...document.querySelectorAll('[data-question-user]:checked')].map((input) => input.dataset.questionUser);
   const choices = $('questionChoices').value.split(',').map((choice) => choice.trim()).filter(Boolean);
-  setQuestionStatus('Enregistrement…');
+  flashNotice($('questionStatus'), 'Enregistrement…', true);
   const { error } = await supabaseClient.rpc('nvg_volunteer_question_save', {
     p_id: $('questionId').value || null,
     p_label: $('questionLabel').value.trim(),
@@ -1121,7 +1134,7 @@ $('questionForm').addEventListener('submit', async (event) => {
     p_sector: $('questionSector').value,
     p_users: users
   });
-  setQuestionStatus(error ? 'Enregistrement impossible : ' + error.message : 'Question enregistrée.', !error);
+  flashNotice($('questionStatus'), error ? 'Enregistrement impossible : ' + error.message : 'Question enregistrée.', !!error);
   if (!error) {
     resetQuestionForm();
     await loadQuestionAdmin();
@@ -1153,8 +1166,14 @@ $('questionAdminList').addEventListener('click', async (event) => {
   if (event.target.closest('[data-delete-question]')) {
     if (!window.confirm('Supprimer cette question et ses réponses ?')) return;
     const { error } = await supabaseClient.rpc('nvg_volunteer_question_delete', { p_id: article.dataset.adminQuestion });
-    setQuestionStatus(error ? error.message : 'Question supprimée.', !error);
-    if (!error) await loadQuestionAdmin();
+    flashNotice($('questionStatus'), error ? error.message : 'Question supprimée.', !!error);
+    if (!error) {
+      article.remove();
+      if (!$('questionAdminList').querySelector('[data-admin-question]')) {
+        $('questionAdminList').innerHTML = '<p class="text-xs text-gray-500 italic">Aucune question.</p>';
+      }
+      await loadQuestionAdmin();
+    }
   }
 });
 
@@ -1459,7 +1478,7 @@ $('applyForm').addEventListener('submit', async (event) => {
       note: $('applyNote').value.trim()
     }
   });
-  $('applyStatus').textContent = error ? error.message : 'Candidature envoyée.';
+  flashNotice($('applyStatus'), error ? error.message : 'Candidature envoyée.', !!error);
   if (!error) {
     $('applyForm').classList.add('hidden');
     await loadCalendar();
@@ -1484,7 +1503,7 @@ $('campaignForm').addEventListener('submit', async (event) => {
     p_teardown_start: $('teardownStart').value,
     p_teardown_end: $('teardownEnd').value
   });
-  $('campaignHint').textContent = error ? error.message : 'Jours enregistrés.';
+  flashNotice($('campaignHint'), error ? error.message : 'Jours enregistrés.', !!error);
   if (!error) await loadCalendar();
 });
 
