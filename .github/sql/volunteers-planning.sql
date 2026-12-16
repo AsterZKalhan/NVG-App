@@ -21,7 +21,7 @@ returns boolean
 language sql
 immutable
 as $$
-  select p_sector in ('restauration', 'salle', 'administration', 'accueil', 'volant');
+  select p_sector in ('restauration', 'salle', 'administration', 'accueil', 'volant', 'montage', 'demontage');
 $$;
 
 -- Les secteurs du planning remplacent l'ancienne liste de postes.

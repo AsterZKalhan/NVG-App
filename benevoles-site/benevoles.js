@@ -11,7 +11,9 @@ const ROLES = [
   { id: 'salle', label: 'Salle' },
   { id: 'administration', label: 'Administration' },
   { id: 'accueil', label: 'Accueil' },
-  { id: 'volant', label: 'Volant' }
+  { id: 'volant', label: 'Volant' },
+  { id: 'montage', label: 'Montage' },
+  { id: 'demontage', label: 'Démontage' }
 ];
 
 const SLOTS = [
@@ -151,6 +153,13 @@ function paintRoles(selected) {
       ${escapeHtml(role.label)}
     </label>
   `).join('');
+  syncAllBox('rolesAll', '#roleChoices input[name="role"]');
+}
+
+function syncAllBox(allId, selector) {
+  const boxes = [...document.querySelectorAll(selector)];
+  const all = $(allId);
+  if (all) all.checked = boxes.length > 0 && boxes.every((input) => input.checked);
 }
 
 function selectedRoles() {
@@ -1143,6 +1152,13 @@ function openApply(id) {
   $('applyExperienceText').classList.add('hidden');
   $('applyStatus').textContent = '';
   $('applyHoney').value = '';
+  const chosenInterests = new Set(selectedRoles());
+  $('applyInterests').innerHTML = ROLES.map((role) => `
+    <label class="inline-flex items-center gap-2 px-3 py-2 rounded-xl border border-[#1f293d] bg-[#07090e] text-xs text-gray-200">
+      <input type="checkbox" name="applyInterest" value="${role.id}" ${chosenInterests.has(role.id) ? 'checked' : ''} class="accent-red-600">
+      ${escapeHtml(role.label)}
+    </label>`).join('');
+  syncAllBox('applyInterestAll', '#applyInterests input[name="applyInterest"]');
   document.querySelectorAll('[name="applyExperience"], [name="applyVirtual"], [name="applyLan"]').forEach((input) => { input.checked = false; });
   const days = decorateCampaignDays(row.days);
   $('applyDays').innerHTML = days.map((day) => `
@@ -1180,6 +1196,7 @@ function renderApplicants(rows) {
           <p>Mail : ${escapeHtml(item.contact_email || '')}</p>
           <p>Ville : ${escapeHtml(item.city || '')}</p>
           <p>Téléphone : ${escapeHtml(item.phone || '')}</p>
+          <p>Intéressé par : ${escapeHtml((item.interests || []).map(sectorLabel).join(', ') || '—')}</p>
           <p>Bénévolat : ${item.experience ? 'Oui — ' + escapeHtml(item.experience_text || '') : 'Non'}</p>
           <p>Virtual Lan : ${yesNo(item.knows_virtual_lan)}</p>
           <p>LAN party : ${yesNo(item.did_lan)}</p>
@@ -1212,6 +1229,16 @@ $('applyAll').addEventListener('change', () => {
   document.querySelectorAll('[data-apply-slot]').forEach((input) => { input.checked = $('applyAll').checked; });
 });
 
+$('rolesAll').addEventListener('change', () => {
+  document.querySelectorAll('#roleChoices input[name="role"]').forEach((input) => { input.checked = $('rolesAll').checked; });
+});
+$('roleChoices').addEventListener('change', () => syncAllBox('rolesAll', '#roleChoices input[name="role"]'));
+
+$('applyInterestAll').addEventListener('change', () => {
+  document.querySelectorAll('#applyInterests input[name="applyInterest"]').forEach((input) => { input.checked = $('applyInterestAll').checked; });
+});
+$('applyInterests').addEventListener('change', () => syncAllBox('applyInterestAll', '#applyInterests input[name="applyInterest"]'));
+
 $('applyDays').addEventListener('change', () => {
   const boxes = [...document.querySelectorAll('[data-apply-slot]')];
   $('applyAll').checked = boxes.length > 0 && boxes.every((input) => input.checked);
@@ -1243,6 +1270,11 @@ $('applyForm').addEventListener('submit', async (event) => {
     const [day, slot] = input.dataset.applySlot.split('|');
     return { day, slot };
   });
+  const interests = [...document.querySelectorAll('#applyInterests input[name="applyInterest"]:checked')].map((input) => input.value);
+  if (!interests.length) {
+    $('applyStatus').textContent = 'Choisis au moins un secteur.';
+    return;
+  }
   if (!slots.length) {
     $('applyStatus').textContent = 'Coche au moins un créneau.';
     return;
@@ -1257,6 +1289,7 @@ $('applyForm').addEventListener('submit', async (event) => {
       email: $('applyEmail').value.trim(),
       age: Number($('applyAge').value),
       city: $('applyCity').value.trim(),
+      interests,
       slots,
       experience: experience === 'yes',
       experience_text: $('applyExperienceText').value.trim(),

@@ -148,7 +148,11 @@
         </div>
 
         <fieldset>
-          <legend class="text-[10px] font-black uppercase tracking-wider text-gray-400 mb-2">Secteurs</legend>
+          <legend class="text-[10px] font-black uppercase tracking-wider text-gray-400 mb-2">Je suis intéressé par</legend>
+          <label class="mb-2 flex items-center gap-2 text-xs text-amber-300">
+            <input id="rolesAll" type="checkbox" class="accent-red-600">
+            Tous les secteurs
+          </label>
           <div id="roleChoices" class="flex flex-wrap gap-2"></div>
         </fieldset>
 
@@ -209,6 +213,14 @@
           <input id="applyAge" type="number" required min="10" max="99" placeholder="Âge" class="w-full bg-[#07090e] border border-[#1f293d] rounded-xl px-4 py-3 text-sm text-white">
           <input id="applyCity" required maxlength="80" placeholder="Ville" class="w-full bg-[#07090e] border border-[#1f293d] rounded-xl px-4 py-3 text-sm text-white">
         </div>
+        <fieldset class="space-y-2">
+          <legend class="text-[10px] font-black uppercase tracking-wider text-gray-400">Je suis intéressé par</legend>
+          <label class="flex items-center gap-2 text-xs text-amber-300">
+            <input id="applyInterestAll" type="checkbox" class="accent-red-600">
+            Tous les secteurs
+          </label>
+          <div id="applyInterests" class="flex flex-wrap gap-2"></div>
+        </fieldset>
         <fieldset class="space-y-2">
           <legend class="text-[10px] font-black uppercase tracking-wider text-gray-400">Dates de disponibilité</legend>
           <label class="flex items-center gap-2 text-xs text-amber-300">

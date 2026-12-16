@@ -122,6 +122,7 @@ $$;
 
 alter table public.nvg_volunteer_campaigns enable row level security;
 alter table public.nvg_volunteer_applications enable row level security;
+alter table public.nvg_volunteer_applications add column if not exists interests text[] not null default '{}';
 revoke all on public.nvg_volunteer_campaigns from public, anon, authenticated;
 revoke all on public.nvg_volunteer_applications from public, anon, authenticated;
 
@@ -291,6 +292,7 @@ declare
   v_id uuid;
   v_tournament uuid;
   v_slots jsonb;
+  v_interests text[];
   v_experience boolean;
   v_text text;
   v_age int;
@@ -305,6 +307,10 @@ begin
   v_text := nullif(trim(coalesce(p_payload->>'experience_text', '')), '');
   v_age := nullif(p_payload->>'age', '')::int;
   v_slots := coalesce(p_payload->'slots', '[]'::jsonb);
+  select coalesce(array_agg(distinct item), '{}')
+    into v_interests
+  from jsonb_array_elements_text(coalesce(p_payload->'interests', '[]'::jsonb)) item
+  where public.nvg_volunteer_is_sector(item);
 
   if v_tournament is null
      or nullif(trim(coalesce(p_payload->>'last_name', '')), '') is null
@@ -313,6 +319,7 @@ begin
      or nullif(trim(coalesce(p_payload->>'email', '')), '') is null
      or v_age is null
      or nullif(trim(coalesce(p_payload->>'city', '')), '') is null
+     or coalesce(array_length(v_interests, 1), 0) = 0
      or v_experience is null
      or p_payload->>'knows_virtual_lan' is null
      or p_payload->>'did_lan' is null
@@ -357,7 +364,7 @@ begin
 
   insert into public.nvg_volunteer_applications (
     user_id, tournament_id, last_name, pseudo, first_name, contact_email, age, city,
-    slots, experience, experience_text, knows_virtual_lan, did_lan, phone, note, status, updated_at
+    interests, slots, experience, experience_text, knows_virtual_lan, did_lan, phone, note, status, updated_at
   ) values (
     v_uid, v_tournament,
     trim(p_payload->>'last_name'),
@@ -366,6 +373,7 @@ begin
     trim(p_payload->>'email'),
     v_age,
     trim(p_payload->>'city'),
+    v_interests,
     (
       select jsonb_agg(jsonb_build_object('day', elem->>'day', 'slot', elem->>'slot') order by elem->>'day', elem->>'slot')
       from jsonb_array_elements(v_slots) elem
@@ -386,6 +394,7 @@ begin
         contact_email = excluded.contact_email,
         age = excluded.age,
         city = excluded.city,
+        interests = excluded.interests,
         slots = excluded.slots,
         experience = excluded.experience,
         experience_text = excluded.experience_text,
@@ -417,7 +426,7 @@ begin
     from (
       select a.id, a.first_name, a.pseudo, a.age, a.status, a.last_name, a.contact_email,
              a.city, a.phone, a.note, a.experience, a.experience_text, a.knows_virtual_lan,
-             a.did_lan, a.slots, a.created_at, t.name as tournament_name, t.id as tournament_id
+             a.did_lan, a.slots, a.interests, a.created_at, t.name as tournament_name, t.id as tournament_id
       from public.nvg_volunteer_applications a
       join public.nvg_tournaments t on t.id = a.tournament_id
     ) x
