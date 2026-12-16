@@ -108,7 +108,16 @@
       <button onclick="signOut()" class="px-4 py-3 bg-red-600 hover:bg-red-500 text-white font-black text-sm rounded-xl transition">Se déconnecter</button>
     </section>
 
-    <section id="volunteerSection" class="hidden space-y-6">
+    <nav id="spaceNav" class="hidden flex flex-wrap gap-2">
+      <button type="button" data-space="fiche" class="space-tab px-3 py-2 rounded-lg text-[11px] font-black uppercase tracking-wider border border-[#1f293d] bg-[#121722] text-gray-300">Fiche</button>
+      <button type="button" data-space="presence" class="space-tab px-3 py-2 rounded-lg text-[11px] font-black uppercase tracking-wider border border-[#1f293d] bg-[#121722] text-gray-300">Présences</button>
+      <button type="button" data-space="planning" class="space-tab hidden px-3 py-2 rounded-lg text-[11px] font-black uppercase tracking-wider border border-[#1f293d] bg-[#121722] text-gray-300">Planning</button>
+      <button type="button" data-space="contact" class="space-tab px-3 py-2 rounded-lg text-[11px] font-black uppercase tracking-wider border border-[#1f293d] bg-[#121722] text-gray-300">Contact</button>
+      <button type="button" data-space="questions" class="space-tab px-3 py-2 rounded-lg text-[11px] font-black uppercase tracking-wider border border-[#1f293d] bg-[#121722] text-gray-300">Questions <span id="questionBadge" class="hidden ml-1 inline-flex min-w-[1.1rem] justify-center rounded-full bg-red-600 px-1 text-[10px] text-white">1</span></button>
+      <button type="button" data-space="admin" class="space-tab hidden px-3 py-2 rounded-lg text-[11px] font-black uppercase tracking-wider border border-[#1f293d] bg-[#121722] text-gray-300">Bénévoles</button>
+    </nav>
+
+    <section id="volunteerSection" class="space-panel hidden space-y-6">
       <div class="bg-[#121722] border border-[#1f293d] rounded-2xl p-6 space-y-2">
         <div class="flex flex-wrap items-center justify-between gap-3">
           <h2 class="text-lg font-black text-white">Ma fiche bénévole</h2>
@@ -132,7 +141,7 @@
         </div>
 
         <fieldset>
-          <legend class="text-[10px] font-black uppercase tracking-wider text-gray-400 mb-2">Postes qui t'intéressent</legend>
+          <legend class="text-[10px] font-black uppercase tracking-wider text-gray-400 mb-2">Secteurs</legend>
           <div id="roleChoices" class="flex flex-wrap gap-2"></div>
         </fieldset>
 
@@ -175,7 +184,106 @@
       </div>
     </section>
 
-    <section id="adminSection" class="hidden space-y-4">
+    <section id="presenceSection" class="space-panel hidden space-y-4">
+      <div>
+        <h2 class="text-lg font-black text-white">Mes présences</h2>
+        <p class="text-xs text-gray-400 mt-1">Coche les moments où tu es disponible. Le 29 décembre compte à la fois pour la préparation de la salle et pour la LAN. Le démontage est le 1er et le 2 janvier.</p>
+      </div>
+      <div id="presenceBoard" class="space-y-3"></div>
+      <div class="flex flex-wrap items-center gap-3">
+        <button type="button" id="presenceSave" class="px-5 py-3 bg-amber-500 hover:bg-amber-400 text-black font-black text-sm rounded-xl transition">Enregistrer mes présences</button>
+        <p id="presenceStatus" class="text-xs text-gray-400"></p>
+      </div>
+      <div>
+        <h3 class="text-sm font-black text-white uppercase tracking-wider">Mes activités</h3>
+        <div id="myActivities" class="mt-2 space-y-2"></div>
+      </div>
+    </section>
+
+    <section id="planningSection" class="space-panel hidden space-y-4">
+      <div>
+        <h2 class="text-lg font-black text-white">Planning</h2>
+        <p class="text-xs text-gray-400 mt-1">Activités de présence par secteur. Tu peux y placer les bénévoles qui se sont déclarés présents sur le créneau.</p>
+      </div>
+      <form id="activityForm" class="bg-[#121722] border border-[#1f293d] rounded-2xl p-5 grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <input id="activityId" type="hidden">
+        <select id="activitySector" class="bg-[#07090e] border border-[#1f293d] rounded-xl px-3 py-3 text-sm text-white"></select>
+        <select id="activityDay" class="bg-[#07090e] border border-[#1f293d] rounded-xl px-3 py-3 text-sm text-white"></select>
+        <select id="activitySlot" class="bg-[#07090e] border border-[#1f293d] rounded-xl px-3 py-3 text-sm text-white"></select>
+        <input id="activityNeeded" type="number" min="1" max="30" value="1" class="bg-[#07090e] border border-[#1f293d] rounded-xl px-3 py-3 text-sm text-white" placeholder="Places">
+        <input id="activityTitle" maxlength="120" required placeholder="Nom de l'activité" class="sm:col-span-2 bg-[#07090e] border border-[#1f293d] rounded-xl px-4 py-3 text-sm text-white">
+        <textarea id="activityDetails" maxlength="1000" rows="2" placeholder="Précisions (facultatif)" class="sm:col-span-2 bg-[#07090e] border border-[#1f293d] rounded-xl px-4 py-3 text-sm text-white"></textarea>
+        <div class="sm:col-span-2 flex flex-wrap items-center gap-3">
+          <button type="submit" class="px-5 py-3 bg-amber-500 hover:bg-amber-400 text-black font-black text-sm rounded-xl">Enregistrer l'activité</button>
+          <button type="button" id="activityCancel" class="hidden px-4 py-3 bg-white/5 border border-[#1f293d] text-gray-200 font-bold text-xs rounded-xl">Annuler la modification</button>
+          <p id="activityStatus" class="text-xs text-gray-400"></p>
+        </div>
+      </form>
+      <div class="flex flex-wrap gap-2">
+        <select id="planningSector" class="bg-[#07090e] border border-[#1f293d] rounded-lg px-3 py-2 text-xs text-white"></select>
+        <select id="planningDay" class="bg-[#07090e] border border-[#1f293d] rounded-lg px-3 py-2 text-xs text-white"></select>
+      </div>
+      <div id="planningBoard" class="space-y-3"></div>
+    </section>
+
+    <section id="contactSection" class="space-panel hidden space-y-4">
+      <div>
+        <h2 class="text-lg font-black text-white">Contact</h2>
+        <p class="text-xs text-gray-400 mt-1">Un message pour les organisateurs. La réponse s'affiche ici.</p>
+      </div>
+      <form id="contactForm" class="bg-[#121722] border border-[#1f293d] rounded-2xl p-5 space-y-3">
+        <input id="contactSubject" maxlength="120" required placeholder="Sujet" class="w-full bg-[#07090e] border border-[#1f293d] rounded-xl px-4 py-3 text-sm text-white">
+        <textarea id="contactBody" maxlength="4000" rows="4" required placeholder="Ton message" class="w-full bg-[#07090e] border border-[#1f293d] rounded-xl px-4 py-3 text-sm text-white"></textarea>
+        <div class="flex flex-wrap items-center gap-3">
+          <button type="submit" class="px-5 py-3 bg-amber-500 hover:bg-amber-400 text-black font-black text-sm rounded-xl">Envoyer</button>
+          <p id="contactStatus" class="text-xs text-gray-400"></p>
+        </div>
+      </form>
+      <div id="myMessages" class="space-y-2"></div>
+      <div id="adminInbox" class="hidden space-y-3">
+        <h3 class="text-sm font-black text-white uppercase tracking-wider">Messages reçus</h3>
+        <div id="inboxList" class="space-y-3"></div>
+      </div>
+    </section>
+
+    <section id="questionsSection" class="space-panel hidden space-y-4">
+      <div>
+        <h2 class="text-lg font-black text-white">Questions</h2>
+        <p class="text-xs text-gray-400 mt-1">Les questions qui te concernent. Un chiffre dans le menu indique celles qui attendent encore ta réponse.</p>
+      </div>
+      <div id="myQuestions" class="space-y-3"></div>
+      <div id="questionAdmin" class="hidden space-y-4">
+        <h3 class="text-sm font-black text-white uppercase tracking-wider">Créer une question</h3>
+        <form id="questionForm" class="bg-[#121722] border border-[#1f293d] rounded-2xl p-5 space-y-3">
+          <input id="questionId" type="hidden">
+          <input id="questionLabel" maxlength="200" required placeholder="Question (taille de t-shirt, type de voiture…)" class="w-full bg-[#07090e] border border-[#1f293d] rounded-xl px-4 py-3 text-sm text-white">
+          <input id="questionHelp" maxlength="1000" placeholder="Précision affichée sous la question (facultatif)" class="w-full bg-[#07090e] border border-[#1f293d] rounded-xl px-4 py-3 text-sm text-white">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <select id="questionKind" class="bg-[#07090e] border border-[#1f293d] rounded-xl px-3 py-3 text-sm text-white">
+              <option value="text">Réponse libre</option>
+              <option value="choice">Choix dans une liste</option>
+              <option value="yesno">Oui / Non</option>
+            </select>
+            <select id="questionTarget" class="bg-[#07090e] border border-[#1f293d] rounded-xl px-3 py-3 text-sm text-white">
+              <option value="all">Tous les bénévoles</option>
+              <option value="sector">Un secteur</option>
+              <option value="users">Des bénévoles en particulier</option>
+            </select>
+          </div>
+          <input id="questionChoices" maxlength="500" placeholder="Choix séparés par une virgule, si la réponse est une liste" class="w-full bg-[#07090e] border border-[#1f293d] rounded-xl px-4 py-3 text-sm text-white">
+          <select id="questionSector" class="hidden bg-[#07090e] border border-[#1f293d] rounded-xl px-3 py-3 text-sm text-white"></select>
+          <div id="questionUsers" class="hidden max-h-40 overflow-auto rounded-xl border border-[#1f293d] bg-[#07090e] p-3 space-y-1"></div>
+          <div class="flex flex-wrap items-center gap-3">
+            <button type="submit" class="px-5 py-3 bg-amber-500 hover:bg-amber-400 text-black font-black text-sm rounded-xl">Enregistrer la question</button>
+            <button type="button" id="questionCancel" class="hidden px-4 py-3 bg-white/5 border border-[#1f293d] text-gray-200 font-bold text-xs rounded-xl">Annuler</button>
+            <p id="questionStatus" class="text-xs text-gray-400"></p>
+          </div>
+        </form>
+        <div id="questionAdminList" class="space-y-3"></div>
+      </div>
+    </section>
+
+    <section id="adminSection" class="space-panel hidden space-y-4">
       <div class="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h2 class="text-lg font-black text-white">Gestion des bénévoles</h2>

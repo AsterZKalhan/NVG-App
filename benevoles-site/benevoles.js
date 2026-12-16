@@ -7,12 +7,27 @@ const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBh
 const SITE_URL = 'https://benevoles.nvg-tv.com';
 
 const ROLES = [
-  { id: 'accueil', label: 'Accueil' },
-  { id: 'technique', label: 'Technique' },
-  { id: 'arbitrage', label: 'Arbitrage' },
   { id: 'restauration', label: 'Restauration' },
-  { id: 'logistique', label: 'Logistique' },
-  { id: 'streaming', label: 'Streaming' }
+  { id: 'salle', label: 'Salle' },
+  { id: 'administration', label: 'Administration' },
+  { id: 'accueil', label: 'Accueil' },
+  { id: 'volant', label: 'Volant' }
+];
+
+const SLOTS = [
+  { id: 'matin', label: 'Matin' },
+  { id: 'apresmidi', label: 'Après-midi' },
+  { id: 'soir', label: 'Soir' }
+];
+
+const DAYS = [
+  { day: '2026-12-27', label: 'Dim. 27 déc.', phases: 'Préparation de la salle' },
+  { day: '2026-12-28', label: 'Lun. 28 déc.', phases: 'Préparation de la salle' },
+  { day: '2026-12-29', label: 'Mar. 29 déc.', phases: 'Préparation de la salle et LAN' },
+  { day: '2026-12-30', label: 'Mer. 30 déc.', phases: 'Bénévolat de la LAN' },
+  { day: '2026-12-31', label: 'Jeu. 31 déc.', phases: 'Bénévolat de la LAN' },
+  { day: '2027-01-01', label: 'Ven. 1er jan.', phases: 'Démontage' },
+  { day: '2027-01-02', label: 'Sam. 2 jan.', phases: 'Démontage' }
 ];
 
 const STATUS_LABELS = {
@@ -164,8 +179,8 @@ async function loadSession() {
   currentUser = session?.user || null;
   if (!currentUser) {
     show('guestSection', true);
-    show('volunteerSection', false);
-    show('adminSection', false);
+    show('spaceNav', false);
+    document.querySelectorAll('.space-panel').forEach((panel) => panel.classList.add('hidden'));
     show('wrongAccount', false);
     show('account', false);
     const pending = sessionStorage.getItem(PENDING_EMAIL_KEY);
@@ -194,14 +209,30 @@ async function loadSession() {
   $('accountRank').textContent = isAdmin ? 'Organisation' : (isVolunteer ? 'Bénévole' : (profile?.rank || ''));
 
   show('wrongAccount', !isVolunteer && !isAdmin);
-  show('volunteerSection', isVolunteer);
-  show('adminSection', isAdmin);
+  show('spaceNav', isVolunteer || isAdmin);
+  document.querySelectorAll('[data-space="fiche"], [data-space="presence"]').forEach((button) => {
+    button.classList.toggle('hidden', !isVolunteer);
+  });
+  document.querySelectorAll('[data-space="planning"], [data-space="admin"]').forEach((button) => {
+    button.classList.toggle('hidden', !isAdmin);
+  });
+  $('contactForm')?.classList.toggle('hidden', !isVolunteer);
+  $('questionAdmin')?.classList.toggle('hidden', !isAdmin);
+  $('adminInbox')?.classList.toggle('hidden', !isAdmin);
 
   if (isVolunteer) {
     await loadSheet(profile);
     if (justConfirmed) $('welcomeConfirmed')?.classList.remove('hidden');
+    await loadVolunteerSpace();
   }
-  if (isAdmin) await loadAdmin();
+  if (isAdmin) {
+    await loadAdmin();
+    fillPlanningSelects();
+    await loadPlanning();
+    await loadInbox();
+    await loadQuestionAdmin();
+  }
+  if (isVolunteer || isAdmin) showSpace(isVolunteer ? 'fiche' : 'planning');
   justConfirmed = false;
 }
 
@@ -264,7 +295,7 @@ function renderAdmin() {
           <div><span class="text-gray-500">Ville</span> · ${escapeHtml(row.city || '—')}</div>
           <div><span class="text-gray-500">Naissance</span> · ${escapeHtml(birth)}</div>
           <div><span class="text-gray-500">Urgence</span> · ${escapeHtml(row.emergency_name || '—')} ${escapeHtml(row.emergency_phone || '')}</div>
-          <div class="sm:col-span-2"><span class="text-gray-500">Postes</span> · ${escapeHtml(roles || '—')}</div>
+          <div class="sm:col-span-2"><span class="text-gray-500">Secteurs</span> · ${escapeHtml(roles || '—')}</div>
         </dl>
         ${row.availability ? `<p class="text-xs text-gray-300"><span class="text-gray-500">Disponibilités.</span> ${escapeHtml(row.availability)}</p>` : ''}
         ${row.comment ? `<p class="text-xs text-gray-300"><span class="text-gray-500">Commentaire.</span> ${escapeHtml(row.comment)}</p>` : ''}
@@ -474,6 +505,463 @@ $('resendConfirm').addEventListener('click', async () => {
 });
 
 $('adminFilter').addEventListener('change', renderAdmin);
+
+let presenceSet = new Set();
+let planningData = { volunteers: [], activities: [] };
+let questionRows = [];
+
+function dayText(value) {
+  return String(value || '').slice(0, 10);
+}
+
+function sectorLabel(id) {
+  return ROLES.find((role) => role.id === id)?.label || id || '';
+}
+
+function slotLabel(id) {
+  return SLOTS.find((slot) => slot.id === id)?.label || id || '';
+}
+
+function dayLabel(day) {
+  return DAYS.find((item) => item.day === dayText(day))?.label || dayText(day);
+}
+
+function showSpace(name) {
+  const panels = {
+    fiche: 'volunteerSection',
+    presence: 'presenceSection',
+    planning: 'planningSection',
+    contact: 'contactSection',
+    questions: 'questionsSection',
+    admin: 'adminSection'
+  };
+  document.querySelectorAll('.space-panel').forEach((panel) => panel.classList.add('hidden'));
+  $(panels[name])?.classList.remove('hidden');
+  document.querySelectorAll('.space-tab').forEach((button) => {
+    const on = button.dataset.space === name;
+    button.classList.toggle('bg-red-600', on);
+    button.classList.toggle('text-white', on);
+    button.classList.toggle('border-red-600', on);
+  });
+}
+
+function fillPlanningSelects() {
+  const sectorOptions = ROLES.map((role) => `<option value="${role.id}">${escapeHtml(role.label)}</option>`).join('');
+  const dayOptions = DAYS.map((day) => `<option value="${day.day}">${escapeHtml(day.label)}</option>`).join('');
+  const slotOptions = SLOTS.map((slot) => `<option value="${slot.id}">${escapeHtml(slot.label)}</option>`).join('');
+  $('activitySector').innerHTML = sectorOptions;
+  $('activityDay').innerHTML = dayOptions;
+  $('activitySlot').innerHTML = slotOptions;
+  $('planningSector').innerHTML = `<option value="">Tous les secteurs</option>${sectorOptions}`;
+  $('planningDay').innerHTML = `<option value="">Toutes les dates</option>${dayOptions}`;
+  $('questionSector').innerHTML = sectorOptions;
+}
+
+function renderPresence() {
+  $('presenceBoard').innerHTML = DAYS.map((day) => `
+    <article class="bg-[#121722] border border-[#1f293d] rounded-2xl p-4">
+      <p class="text-sm font-black text-white">${escapeHtml(day.label)}</p>
+      <p class="text-[10px] font-bold uppercase tracking-wider text-amber-300">${escapeHtml(day.phases)}</p>
+      <div class="mt-3 flex flex-wrap gap-2">
+        ${SLOTS.map((slot) => `
+          <label class="inline-flex items-center gap-2 rounded-xl border border-[#1f293d] bg-[#07090e] px-3 py-2 text-xs text-gray-200">
+            <input type="checkbox" data-presence="${day.day}|${slot.id}" ${presenceSet.has(day.day + '|' + slot.id) ? 'checked' : ''} class="accent-red-600">
+            ${escapeHtml(slot.label)}
+          </label>`).join('')}
+      </div>
+    </article>`).join('');
+}
+
+function renderMyActivities(list) {
+  if (!list.length) {
+    $('myActivities').innerHTML = '<p class="text-xs text-gray-500">Aucune activité ne t\'est encore attribuée.</p>';
+    return;
+  }
+  $('myActivities').innerHTML = list.map((item) => `
+    <article class="rounded-xl border border-[#1f293d] bg-[#121722] px-4 py-3">
+      <p class="text-sm font-black text-white">${escapeHtml(item.title)}</p>
+      <p class="text-[11px] text-gray-400">${escapeHtml(sectorLabel(item.sector))} · ${escapeHtml(dayLabel(item.day))} · ${escapeHtml(slotLabel(item.slot))}</p>
+      ${item.details ? `<p class="mt-1 text-xs text-gray-300">${escapeHtml(item.details)}</p>` : ''}
+    </article>`).join('');
+}
+
+function renderMyMessages(list) {
+  if (!list.length) {
+    $('myMessages').innerHTML = '';
+    return;
+  }
+  $('myMessages').innerHTML = list.map((item) => `
+    <article class="rounded-xl border border-[#1f293d] bg-[#121722] px-4 py-3 space-y-1">
+      <p class="text-sm font-black text-white">${escapeHtml(item.subject)}</p>
+      <p class="text-xs text-gray-300">${escapeHtml(item.body)}</p>
+      <p class="text-xs ${item.reply ? 'text-emerald-300' : 'text-gray-500'}">${item.reply ? 'Réponse : ' + escapeHtml(item.reply) : 'En attente d\'une réponse.'}</p>
+    </article>`).join('');
+}
+
+function renderMyQuestions(list) {
+  if (!list.length) {
+    $('myQuestions').innerHTML = '<p class="text-xs text-gray-500">Aucune question pour le moment.</p>';
+    return;
+  }
+  $('myQuestions').innerHTML = list.map((item) => {
+    const field = item.kind === 'yesno'
+      ? `<select data-answer class="w-full bg-[#07090e] border border-[#1f293d] rounded-xl px-3 py-2 text-sm text-white"><option value="">Choisir</option><option ${item.answer === 'Oui' ? 'selected' : ''}>Oui</option><option ${item.answer === 'Non' ? 'selected' : ''}>Non</option></select>`
+      : item.kind === 'choice'
+        ? `<select data-answer class="w-full bg-[#07090e] border border-[#1f293d] rounded-xl px-3 py-2 text-sm text-white"><option value="">Choisir</option>${(item.choices || []).map((choice) => `<option ${item.answer === choice ? 'selected' : ''}>${escapeHtml(choice)}</option>`).join('')}</select>`
+        : `<input data-answer type="text" maxlength="2000" value="${escapeHtml(item.answer || '')}" class="w-full bg-[#07090e] border border-[#1f293d] rounded-xl px-3 py-2 text-sm text-white">`;
+    return `
+      <article class="rounded-2xl border border-[#1f293d] bg-[#121722] p-4 space-y-2" data-question="${escapeHtml(item.id)}">
+        <p class="text-sm font-black text-white">${escapeHtml(item.label)} ${item.answer ? '' : '<span class="text-[10px] text-red-400">À répondre</span>'}</p>
+        ${item.help ? `<p class="text-xs text-gray-400">${escapeHtml(item.help)}</p>` : ''}
+        ${field}
+        <button type="button" data-send-answer class="px-4 py-2 bg-amber-500 hover:bg-amber-400 text-black font-black text-xs rounded-lg">Enregistrer</button>
+      </article>`;
+  }).join('');
+}
+
+function setQuestionBadge(count) {
+  const badge = $('questionBadge');
+  badge.textContent = String(count);
+  badge.classList.toggle('hidden', count < 1);
+}
+
+async function loadVolunteerSpace() {
+  const { data, error } = await supabaseClient.rpc('nvg_volunteer_my_space');
+  if (error) {
+    $('presenceStatus').textContent = 'Espace indisponible : ' + error.message;
+    return;
+  }
+  const space = data || {};
+  presenceSet = new Set((space.presence || []).map((item) => dayText(item.day) + '|' + item.slot));
+  renderPresence();
+  renderMyActivities(space.activities || []);
+  renderMyMessages(space.messages || []);
+  renderMyQuestions(space.questions || []);
+  setQuestionBadge(Number(space.unanswered || 0));
+}
+
+function presentOn(volunteer, day, slot) {
+  return (volunteer.presence || []).some((item) => dayText(item.day) === dayText(day) && item.slot === slot);
+}
+
+function renderPlanning() {
+  const sector = $('planningSector').value;
+  const day = $('planningDay').value;
+  const rows = (planningData.activities || []).filter((item) => (
+    (!sector || item.sector === sector) && (!day || dayText(item.day) === day)
+  ));
+  if (!rows.length) {
+    $('planningBoard').innerHTML = '<p class="text-xs text-gray-500 italic">Aucune activité pour ce filtre.</p>';
+    return;
+  }
+  $('planningBoard').innerHTML = rows.map((item) => {
+    const members = new Set(item.members || []);
+    const people = (planningData.volunteers || []).slice().sort((a, b) => {
+      const ap = presentOn(a, item.day, item.slot) ? 0 : 1;
+      const bp = presentOn(b, item.day, item.slot) ? 0 : 1;
+      return ap - bp || String(a.name).localeCompare(String(b.name), 'fr');
+    });
+    return `
+      <article class="rounded-2xl border border-[#1f293d] bg-[#121722] p-4 space-y-3" data-activity="${escapeHtml(item.id)}">
+        <div class="flex flex-wrap items-start justify-between gap-2">
+          <div>
+            <p class="text-sm font-black text-white">${escapeHtml(item.title)}</p>
+            <p class="text-[11px] text-gray-400">${escapeHtml(sectorLabel(item.sector))} · ${escapeHtml(dayLabel(item.day))} · ${escapeHtml(slotLabel(item.slot))} · ${members.size}/${item.needed}</p>
+            ${item.details ? `<p class="mt-1 text-xs text-gray-300">${escapeHtml(item.details)}</p>` : ''}
+          </div>
+          <div class="flex gap-2">
+            <button type="button" data-edit-activity class="px-3 py-2 text-[11px] font-bold text-amber-300">Modifier</button>
+            <button type="button" data-delete-activity class="px-3 py-2 text-[11px] font-bold text-red-400">Supprimer</button>
+          </div>
+        </div>
+        <div class="max-h-40 space-y-1 overflow-auto">
+          ${people.map((person) => `
+            <label class="flex items-center gap-2 text-xs ${presentOn(person, item.day, item.slot) ? 'text-gray-200' : 'text-gray-500'}">
+              <input type="checkbox" data-member="${escapeHtml(person.user_id)}" ${members.has(person.user_id) ? 'checked' : ''} class="accent-red-600">
+              ${escapeHtml(person.name || 'Sans pseudo')}
+              <span class="text-[10px]">${(person.roles || []).map(sectorLabel).join(', ') || 'sans secteur'}${presentOn(person, item.day, item.slot) ? '' : ' · pas déclaré présent'}</span>
+            </label>`).join('')}
+        </div>
+        <button type="button" data-save-members class="px-4 py-2 bg-amber-500 hover:bg-amber-400 text-black font-black text-xs rounded-lg">Enregistrer l'équipe</button>
+      </article>`;
+  }).join('');
+}
+
+async function loadPlanning() {
+  const { data, error } = await supabaseClient.rpc('nvg_volunteer_planning');
+  if (error) {
+    $('planningBoard').innerHTML = `<p class="text-xs text-red-400">${escapeHtml(error.message)}</p>`;
+    return;
+  }
+  planningData = data || { volunteers: [], activities: [] };
+  renderPlanning();
+  fillQuestionUsers();
+}
+
+function renderInbox(list) {
+  if (!list.length) {
+    $('inboxList').innerHTML = '<p class="text-xs text-gray-500 italic">Aucun message.</p>';
+    return;
+  }
+  $('inboxList').innerHTML = list.map((item) => `
+    <article class="rounded-2xl border border-[#1f293d] bg-[#121722] p-4 space-y-2" data-message="${escapeHtml(item.id)}">
+      <p class="text-sm font-black text-white">${escapeHtml(item.subject)}</p>
+      <p class="text-[11px] text-gray-400">${escapeHtml(item.name || '')} · ${escapeHtml(item.email || '')}</p>
+      <p class="text-xs text-gray-300">${escapeHtml(item.body)}</p>
+      <textarea data-reply rows="2" class="w-full bg-[#07090e] border border-[#1f293d] rounded-xl px-3 py-2 text-xs text-white" placeholder="Réponse">${escapeHtml(item.reply || '')}</textarea>
+      <button type="button" data-send-reply class="px-4 py-2 bg-amber-500 hover:bg-amber-400 text-black font-black text-xs rounded-lg">Répondre</button>
+    </article>`).join('');
+}
+
+async function loadInbox() {
+  const { data, error } = await supabaseClient.rpc('nvg_volunteer_admin_messages');
+  if (error) {
+    $('inboxList').innerHTML = `<p class="text-xs text-red-400">${escapeHtml(error.message)}</p>`;
+    return;
+  }
+  renderInbox(data || []);
+}
+
+function fillQuestionUsers(selected) {
+  const chosen = new Set(selected || []);
+  const people = planningData.volunteers?.length ? planningData.volunteers : adminRows;
+  $('questionUsers').innerHTML = people.map((person) => `
+    <label class="flex items-center gap-2 text-xs text-gray-200">
+      <input type="checkbox" data-question-user="${escapeHtml(person.user_id)}" ${chosen.has(person.user_id) ? 'checked' : ''} class="accent-red-600">
+      ${escapeHtml(person.name || person.email || 'Bénévole')}
+    </label>`).join('') || '<p class="text-xs text-gray-500">Aucun bénévole pour le moment.</p>';
+}
+
+function renderQuestionAdmin() {
+  if (!questionRows.length) {
+    $('questionAdminList').innerHTML = '<p class="text-xs text-gray-500 italic">Aucune question.</p>';
+    return;
+  }
+  $('questionAdminList').innerHTML = questionRows.map((item) => {
+    const who = item.target === 'all' ? 'Tous les bénévoles' : item.target === 'sector' ? sectorLabel(item.sector) : 'Bénévoles choisis';
+    const answers = (item.answers || []).map((answer) => `${escapeHtml(answer.name)} : ${escapeHtml(answer.answer)}`).join('<br>');
+    return `
+      <article class="rounded-2xl border border-[#1f293d] bg-[#121722] p-4 space-y-2" data-admin-question="${escapeHtml(item.id)}">
+        <div class="flex flex-wrap items-start justify-between gap-2">
+          <div>
+            <p class="text-sm font-black text-white">${escapeHtml(item.label)}</p>
+            <p class="text-[11px] text-gray-400">${escapeHtml(who)} · ${(item.answers || []).length} réponse(s)</p>
+          </div>
+          <div class="flex gap-2">
+            <button type="button" data-edit-question class="text-[11px] font-bold text-amber-300">Modifier</button>
+            <button type="button" data-delete-question class="text-[11px] font-bold text-red-400">Supprimer</button>
+          </div>
+        </div>
+        ${answers ? `<p class="text-xs text-gray-300">${answers}</p>` : ''}
+      </article>`;
+  }).join('');
+}
+
+async function loadQuestionAdmin() {
+  const { data, error } = await supabaseClient.rpc('nvg_volunteer_admin_questions');
+  if (error) {
+    $('questionAdminList').innerHTML = `<p class="text-xs text-red-400">${escapeHtml(error.message)}</p>`;
+    return;
+  }
+  questionRows = data || [];
+  renderQuestionAdmin();
+}
+
+function resetActivityForm() {
+  $('activityForm').reset();
+  $('activityId').value = '';
+  $('activityNeeded').value = '1';
+  $('activityCancel').classList.add('hidden');
+}
+
+function resetQuestionForm() {
+  $('questionForm').reset();
+  $('questionId').value = '';
+  $('questionSector').classList.add('hidden');
+  $('questionUsers').classList.add('hidden');
+  $('questionCancel').classList.add('hidden');
+  fillQuestionUsers();
+}
+
+$('spaceNav').addEventListener('click', (event) => {
+  const button = event.target.closest('[data-space]');
+  if (button && !button.classList.contains('hidden')) showSpace(button.dataset.space);
+});
+
+$('presenceSave').addEventListener('click', async () => {
+  const items = [...document.querySelectorAll('[data-presence]:checked')].map((input) => {
+    const [day, slot] = input.dataset.presence.split('|');
+    return { day, slot };
+  });
+  $('presenceStatus').textContent = 'Enregistrement…';
+  const { error } = await supabaseClient.rpc('nvg_volunteer_set_presence', { p_items: items });
+  $('presenceStatus').textContent = error ? 'Enregistrement impossible : ' + error.message : 'Présences enregistrées.';
+  if (!error && isAdmin) await loadPlanning();
+});
+
+$('activityForm').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  $('activityStatus').textContent = 'Enregistrement…';
+  const { error } = await supabaseClient.rpc('nvg_volunteer_activity_save', {
+    p_id: $('activityId').value || null,
+    p_sector: $('activitySector').value,
+    p_day: $('activityDay').value,
+    p_slot: $('activitySlot').value,
+    p_title: $('activityTitle').value.trim(),
+    p_details: $('activityDetails').value.trim(),
+    p_needed: Number($('activityNeeded').value)
+  });
+  $('activityStatus').textContent = error ? 'Enregistrement impossible : ' + error.message : 'Activité enregistrée.';
+  if (!error) {
+    resetActivityForm();
+    await loadPlanning();
+  }
+});
+
+$('activityCancel').addEventListener('click', resetActivityForm);
+$('planningSector').addEventListener('change', renderPlanning);
+$('planningDay').addEventListener('change', renderPlanning);
+
+$('planningBoard').addEventListener('click', async (event) => {
+  const article = event.target.closest('[data-activity]');
+  if (!article) return;
+  const id = article.dataset.activity;
+  const item = (planningData.activities || []).find((activity) => activity.id === id);
+  if (event.target.closest('[data-edit-activity]') && item) {
+    $('activityId').value = item.id;
+    $('activitySector').value = item.sector;
+    $('activityDay').value = dayText(item.day);
+    $('activitySlot').value = item.slot;
+    $('activityTitle').value = item.title || '';
+    $('activityDetails').value = item.details || '';
+    $('activityNeeded').value = item.needed || 1;
+    $('activityCancel').classList.remove('hidden');
+    $('activityForm').scrollIntoView({ behavior: 'smooth', block: 'center' });
+    return;
+  }
+  if (event.target.closest('[data-delete-activity]')) {
+    if (!window.confirm('Supprimer cette activité ?')) return;
+    const { error } = await supabaseClient.rpc('nvg_volunteer_activity_delete', { p_id: id });
+    $('activityStatus').textContent = error ? error.message : 'Activité supprimée.';
+    if (!error) await loadPlanning();
+    return;
+  }
+  if (event.target.closest('[data-save-members]')) {
+    const users = [...article.querySelectorAll('[data-member]:checked')].map((input) => input.dataset.member);
+    const { error } = await supabaseClient.rpc('nvg_volunteer_activity_set_members', { p_id: id, p_users: users });
+    $('activityStatus').textContent = error ? error.message : 'Équipe enregistrée.';
+    if (!error) await loadPlanning();
+  }
+});
+
+$('contactForm').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  $('contactStatus').textContent = 'Envoi…';
+  const { error } = await supabaseClient.rpc('nvg_volunteer_send_message', {
+    p_subject: $('contactSubject').value.trim(),
+    p_body: $('contactBody').value.trim()
+  });
+  if (error) {
+    $('contactStatus').textContent = 'Envoi impossible : ' + error.message;
+    return;
+  }
+  $('contactForm').reset();
+  $('contactStatus').textContent = 'Message envoyé.';
+  await loadVolunteerSpace();
+  if (isAdmin) await loadInbox();
+});
+
+$('inboxList').addEventListener('click', async (event) => {
+  const button = event.target.closest('[data-send-reply]');
+  if (!button) return;
+  const article = button.closest('[data-message]');
+  const { error } = await supabaseClient.rpc('nvg_volunteer_reply_message', {
+    p_id: article.dataset.message,
+    p_reply: article.querySelector('[data-reply]').value.trim()
+  });
+  if (error) {
+    button.insertAdjacentText('afterend', ' ' + error.message);
+    return;
+  }
+  await loadInbox();
+});
+
+$('questionTarget').addEventListener('change', () => {
+  $('questionSector').classList.toggle('hidden', $('questionTarget').value !== 'sector');
+  $('questionUsers').classList.toggle('hidden', $('questionTarget').value !== 'users');
+});
+
+$('questionKind').addEventListener('change', () => {
+  $('questionChoices').classList.toggle('hidden', $('questionKind').value !== 'choice');
+});
+
+$('questionForm').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const users = [...document.querySelectorAll('[data-question-user]:checked')].map((input) => input.dataset.questionUser);
+  const choices = $('questionChoices').value.split(',').map((choice) => choice.trim()).filter(Boolean);
+  $('questionStatus').textContent = 'Enregistrement…';
+  const { error } = await supabaseClient.rpc('nvg_volunteer_question_save', {
+    p_id: $('questionId').value || null,
+    p_label: $('questionLabel').value.trim(),
+    p_help: $('questionHelp').value.trim(),
+    p_kind: $('questionKind').value,
+    p_choices: choices,
+    p_target: $('questionTarget').value,
+    p_sector: $('questionSector').value,
+    p_users: users
+  });
+  $('questionStatus').textContent = error ? 'Enregistrement impossible : ' + error.message : 'Question enregistrée.';
+  if (!error) {
+    resetQuestionForm();
+    await loadQuestionAdmin();
+    if (isVolunteer) await loadVolunteerSpace();
+  }
+});
+
+$('questionCancel').addEventListener('click', resetQuestionForm);
+
+$('questionAdminList').addEventListener('click', async (event) => {
+  const article = event.target.closest('[data-admin-question]');
+  if (!article) return;
+  const item = questionRows.find((question) => question.id === article.dataset.adminQuestion);
+  if (event.target.closest('[data-edit-question]') && item) {
+    $('questionId').value = item.id;
+    $('questionLabel').value = item.label || '';
+    $('questionHelp').value = item.help || '';
+    $('questionKind').value = item.kind;
+    $('questionTarget').value = item.target;
+    $('questionChoices').value = (item.choices || []).join(', ');
+    $('questionChoices').classList.toggle('hidden', item.kind !== 'choice');
+    $('questionSector').value = item.sector || $('questionSector').value;
+    $('questionSector').classList.toggle('hidden', item.target !== 'sector');
+    $('questionUsers').classList.toggle('hidden', item.target !== 'users');
+    fillQuestionUsers(item.users || []);
+    $('questionCancel').classList.remove('hidden');
+    return;
+  }
+  if (event.target.closest('[data-delete-question]')) {
+    if (!window.confirm('Supprimer cette question et ses réponses ?')) return;
+    const { error } = await supabaseClient.rpc('nvg_volunteer_question_delete', { p_id: article.dataset.adminQuestion });
+    $('questionStatus').textContent = error ? error.message : 'Question supprimée.';
+    if (!error) await loadQuestionAdmin();
+  }
+});
+
+$('myQuestions').addEventListener('click', async (event) => {
+  const button = event.target.closest('[data-send-answer]');
+  if (!button) return;
+  const article = button.closest('[data-question]');
+  const { error } = await supabaseClient.rpc('nvg_volunteer_answer', {
+    p_question: article.dataset.question,
+    p_answer: article.querySelector('[data-answer]').value.trim()
+  });
+  if (error) {
+    button.insertAdjacentText('afterend', ' ' + error.message);
+    return;
+  }
+  await loadVolunteerSpace();
+});
+
 window.showAuthForm = showAuthForm;
 paintRoles([]);
 loadSession();
