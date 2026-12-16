@@ -201,6 +201,17 @@ const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
 }[c]));
 
+function personLabel(person) {
+  const first = String(person?.first_name || '').trim();
+  const last = String(person?.last_name || '').trim().toLocaleUpperCase('fr');
+  const pseudo = String(person?.pseudo || person?.name || '').trim();
+  const parts = [];
+  if (first) parts.push(first);
+  if (pseudo) parts.push('"' + pseudo + '"');
+  if (last) parts.push(last);
+  return parts.join(' ') || 'Sans nom';
+}
+
 function friendlyAuthError(message) {
   const raw = String(message || '');
   const lower = raw.toLowerCase();
@@ -354,7 +365,7 @@ async function loadSession() {
 
   show('account', true);
   show('guestSection', false);
-  $('accountName').textContent = profile?.name || currentUser.email || '';
+  $('accountName').textContent = personLabel(profile);
   $('accountRank').textContent = isAdmin ? 'Organisation' : (isVolunteer ? 'Petit Viking Bénévole' : (profile?.rank || ''));
 
   show('wrongAccount', !isVolunteer && !isAdmin);
@@ -441,8 +452,8 @@ function renderAdmin() {
           <div class="flex items-center gap-3">
             ${row.photo_path ? `<img src="${escapeHtml(volunteerPhotoUrl(row.photo_path))}" alt="" class="w-14 h-14 rounded-xl object-cover border border-[#1f293d]">` : '<div class="w-14 h-14 rounded-xl border border-[#1f293d] bg-[#07090e]"></div>'}
             <div>
-            <h3 class="text-sm font-black text-white">${escapeHtml(row.name || 'Sans pseudo')}</h3>
-            <p class="text-[11px] text-gray-400">${escapeHtml(row.first_name || '')} ${escapeHtml(row.last_name || '')} · ${escapeHtml(row.email || '')}</p>
+            <h3 class="text-sm font-black text-white">${escapeHtml(personLabel(row))}</h3>
+            <p class="text-[11px] text-gray-400">${escapeHtml(row.email || '')}</p>
             </div>
           </div>
         </div>
@@ -596,7 +607,11 @@ $('sheetForm').addEventListener('submit', async (event) => {
     return;
   }
   flashNotice(status, 'Enregistré.');
-  $('accountName').textContent = $('sheetName').value.trim();
+  $('accountName').textContent = personLabel({
+    first_name: $('sheetFirstName').value.trim(),
+    last_name: $('sheetLastName').value.trim(),
+    name: $('sheetName').value.trim()
+  });
 });
 
 $('sheetPhoto').addEventListener('change', () => {
@@ -998,7 +1013,7 @@ function renderPlanning() {
     const people = (planningData.volunteers || []).slice().sort((a, b) => {
       const ap = presentOn(a, item.day, item.slot) ? 0 : 1;
       const bp = presentOn(b, item.day, item.slot) ? 0 : 1;
-      return ap - bp || String(a.name).localeCompare(String(b.name), 'fr');
+      return ap - bp || personLabel(a).localeCompare(personLabel(b), 'fr');
     });
     return `
       <article class="rounded-2xl border border-[#1f293d] bg-[#121722] p-4 space-y-3" data-activity="${escapeHtml(item.id)}">
@@ -1017,7 +1032,7 @@ function renderPlanning() {
           ${people.map((person) => `
             <label class="flex items-center gap-2 text-xs ${presentOn(person, item.day, item.slot) ? 'text-gray-200' : 'text-gray-500'}">
               <input type="checkbox" data-member="${escapeHtml(person.user_id)}" ${members.has(person.user_id) ? 'checked' : ''} class="accent-red-600">
-              ${escapeHtml(person.name || 'Sans pseudo')}
+              ${escapeHtml(personLabel(person))}
               <span class="text-[10px]">${(person.roles || []).map(sectorLabel).join(', ') || 'sans secteur'}${presentOn(person, item.day, item.slot) ? '' : ' · pas déclaré présent'}</span>
             </label>`).join('')}
         </div>
@@ -1045,7 +1060,7 @@ function renderInbox(list) {
   const groups = new Map();
   list.forEach((item) => {
     const key = item.user_id || item.email || item.name || item.id;
-    if (!groups.has(key)) groups.set(key, { name: item.name, email: item.email, latest: item.created_at, messages: [] });
+    if (!groups.has(key)) groups.set(key, { label: personLabel(item), email: item.email, latest: item.created_at, messages: [] });
     const group = groups.get(key);
     group.messages.push(item);
     if (String(item.created_at) > String(group.latest)) group.latest = item.created_at;
@@ -1053,7 +1068,7 @@ function renderInbox(list) {
   const people = [...groups.values()].sort((a, b) => String(b.latest).localeCompare(String(a.latest)));
   $('inboxList').innerHTML = people.map((group) => `
     <details open class="rounded-2xl border border-[#1f293d] bg-[#07090e] p-4 space-y-3">
-      <summary class="cursor-pointer text-sm font-black text-white">${escapeHtml(group.name || 'Sans pseudo')} <span class="text-[11px] font-bold text-gray-400">${escapeHtml(group.email || '')} · ${group.messages.length} message${group.messages.length > 1 ? 's' : ''}</span></summary>
+      <summary class="cursor-pointer text-sm font-black text-white">${escapeHtml(group.label || 'Sans nom')} <span class="text-[11px] font-bold text-gray-400">${escapeHtml(group.email || '')} · ${group.messages.length} message${group.messages.length > 1 ? 's' : ''}</span></summary>
       <div class="space-y-3 pt-3">
         ${group.messages.map((item) => `
           <article class="rounded-2xl border border-[#1f293d] bg-[#121722] p-4 space-y-2" data-message="${escapeHtml(item.id)}">
@@ -1085,7 +1100,7 @@ function fillQuestionUsers(selected) {
   $('questionUsers').innerHTML = people.map((person) => `
     <label class="flex items-center gap-2 text-xs text-gray-200">
       <input type="checkbox" data-question-user="${escapeHtml(person.user_id)}" ${chosen.has(person.user_id) ? 'checked' : ''} class="accent-red-600">
-      ${escapeHtml(person.name || person.email || 'Bénévole')}
+      ${escapeHtml(personLabel(person))}
     </label>`).join('') || '<p class="text-xs text-gray-500">Aucun bénévole pour le moment.</p>';
 }
 
@@ -1096,7 +1111,7 @@ function renderQuestionAdmin() {
   }
   $('questionAdminList').innerHTML = questionRows.map((item) => {
     const who = item.target === 'all' ? 'Tous les bénévoles' : item.target === 'sector' ? sectorLabel(item.sector) : 'Bénévoles choisis';
-    const answers = (item.answers || []).map((answer) => `${escapeHtml(answer.name)} : ${escapeHtml(answer.answer)}`).join('<br>');
+    const answers = (item.answers || []).map((answer) => `${escapeHtml(personLabel(answer))} : ${escapeHtml(answer.answer)}`).join('<br>');
     return `
       <article class="rounded-2xl border border-[#1f293d] bg-[#121722] p-4 space-y-2" data-admin-question="${escapeHtml(item.id)}">
         <div class="flex flex-wrap items-start justify-between gap-2">
@@ -1501,7 +1516,7 @@ function openApply(id) {
   $('applyTitle').textContent = 'Candidature — ' + (row.name || '');
   const identity = sheetIdentity();
   $('applyIdentity').textContent = identity
-    ? identity.first_name + ' ' + identity.last_name + ' · ' + identity.pseudo + ' · ' + identity.age + ' ans · ' + identity.city + ' · ' + identity.email
+    ? personLabel(identity) + ' · ' + identity.age + ' ans · ' + identity.city + ' · ' + identity.email
     : 'Complète d\'abord nom, prénom, pseudo, âge, ville et mail sur ta fiche.';
   $('applyHoney').value = '';
   $('applyNote').value = '';
@@ -1546,7 +1561,7 @@ function renderApplicants(rows) {
     const state = item.status === 'accepted' ? 'Bénévole confirmé' : item.status === 'refused' ? 'Refusée' : 'En attente';
     return `
       <details class="rounded-2xl border border-[#1f293d] bg-[#121722] p-4" data-applicant="${escapeHtml(item.id)}">
-        <summary class="cursor-pointer text-sm font-black text-white">${item.photo_path ? `<img src="${escapeHtml(volunteerPhotoUrl(item.photo_path))}" alt="" class="mr-2 inline-block h-8 w-8 rounded-lg object-cover align-middle">` : ''}${escapeHtml(item.first_name || '')} · ${escapeHtml(item.pseudo || '')} · ${escapeHtml(String(item.age || ''))} ans</summary>
+        <summary class="cursor-pointer text-sm font-black text-white">${item.photo_path ? `<img src="${escapeHtml(volunteerPhotoUrl(item.photo_path))}" alt="" class="mr-2 inline-block h-8 w-8 rounded-lg object-cover align-middle">` : ''}${escapeHtml(personLabel(item))} · ${escapeHtml(String(item.age || ''))} ans</summary>
         <div class="mt-3 space-y-1 text-xs text-gray-300">
           ${item.photo_path ? `<img src="${escapeHtml(volunteerPhotoUrl(item.photo_path))}" alt="" class="mb-2 h-28 w-28 rounded-2xl object-cover border border-[#1f293d]">` : ''}
           <p class="text-[11px] font-bold text-amber-300">${escapeHtml(item.tournament_name || '')} · ${escapeHtml(state)}</p>
