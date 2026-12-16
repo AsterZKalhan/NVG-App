@@ -156,7 +156,7 @@ async function refreshLive() {
         }
       }
     }
-    if (isAdmin && !fieldBusy('questionAdminList') && !fieldBusy('questionForm')) {
+    if (isAdmin) {
       const { data, error } = await supabaseClient.rpc('nvg_volunteer_admin_questions');
       if (!error) {
         const stamp = JSON.stringify(data || []);
@@ -164,6 +164,7 @@ async function refreshLive() {
           liveStamp.adminQuestions = stamp;
           questionRows = data || [];
           renderQuestionAdmin();
+          rememberAnswers(questionRows);
         }
       }
     }
@@ -878,6 +879,18 @@ function renderMyQuestions(list) {
 }
 
 let seenQuestionIds = null;
+let seenAnswerCount = null;
+
+function rememberAnswers(rows) {
+  const count = (rows || []).reduce((sum, row) => sum + ((row.answers || []).length), 0);
+  if (seenAnswerCount !== null && count > seenAnswerCount) {
+    const notice = $('questionNotice');
+    const added = count - seenAnswerCount;
+    notice.textContent = added > 1 ? added + ' nouvelles réponses' : 'Nouvelle réponse';
+    notice.classList.remove('hidden');
+  }
+  seenAnswerCount = count;
+}
 
 function rememberQuestions(list) {
   const items = list || [];
@@ -1110,6 +1123,7 @@ async function loadQuestionAdmin() {
   questionRows = data || [];
   renderQuestionAdmin();
   liveStamp.adminQuestions = JSON.stringify(questionRows);
+  seenAnswerCount = questionRows.reduce((sum, row) => sum + ((row.answers || []).length), 0);
 }
 
 function resetActivityForm() {
