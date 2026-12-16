@@ -218,6 +218,12 @@ function showTab(tabId) {
       alert("🛡️ Accès refusé : Cette zone est strictement réservée aux Grand Jarls et Divinités.");
       return; 
     }
+
+    // Compte bénévole : application NVG oui, Tournoi des 9 Mondes non.
+    if (tabId === 'tournoi9' && currentUser.account_kind === 'volunteer') {
+      alert("Ce compte bénévole ouvre l'application NVG. Le Tournoi des 9 Mondes n'est pas accessible avec ce compte.");
+      return;
+    }
 	
 	// Sécurité pour l'affichage de l'onglet Live
 	if (tabId === 'live') {
@@ -390,7 +396,8 @@ async function handleSuccessfulAuth(authUser) {
     verified: isVerifiedInDb,
     avatar_url: avatarUrl,
     notif_baseline: userProfile ? userProfile.notif_baseline : null,
-    twitch_channel: userProfile ? userProfile.twitch_channel : ''
+    twitch_channel: userProfile ? userProfile.twitch_channel : '',
+    account_kind: userProfile && userProfile.account_kind ? userProfile.account_kind : 'member'
   };
 
   // L'avatar fichier est une image encodée, trop lourde pour le stockage local.
@@ -468,6 +475,18 @@ function applyUserUi() {
   if (botNavBtn) {
     if (hasStaffRights) botNavBtn.classList.remove('hidden');
     else botNavBtn.classList.add('hidden');
+  }
+
+  const tournoiNavBtn = document.getElementById('navTournoiBtn');
+  if (tournoiNavBtn) {
+    tournoiNavBtn.classList.toggle('hidden', currentUser.account_kind === 'volunteer');
+  }
+  if (currentUser.account_kind === 'volunteer') {
+    const tournoiPane = document.getElementById('tournoi9');
+    if (tournoiPane && !tournoiPane.classList.contains('hidden')) {
+      alert("Ce compte bénévole ouvre l'application NVG. Le Tournoi des 9 Mondes n'est pas accessible avec ce compte.");
+      showTab('calendar');
+    }
   }
 
   // Bouton « Forcer l'actualisation » du module Vidéos : admins uniquement.

@@ -17,6 +17,7 @@ const $ = (id) => document.getElementById(id);
 
 let currentUser = null;
 let isAdmin = false;
+let isVolunteerAccount = false;
 let games = [];
 let tournaments = [];
 let publicRegs = [];
@@ -3815,9 +3816,16 @@ function renderHomeTournaments() {
 
 // --- Inscription ---
 
+function blockVolunteer() {
+  if (!isVolunteerAccount) return false;
+  notify('Ce compte bénévole ouvre l’application NVG. Il ne peut pas s’inscrire au Tournoi des 9 Mondes.', true);
+  return true;
+}
+
 function openSignup(tournamentId) {
   const t = tournamentById(tournamentId);
   if (!t) return;
+  if (blockVolunteer()) return;
   if (!currentUser) {
     notify('Connecte-toi avec ton compte pour t’inscrire.', true);
     goAccount('info');
@@ -3910,6 +3918,7 @@ async function rpc(name, params) {
 }
 
 async function registerSolo(tournamentId) {
+  if (blockVolunteer()) return;
   const platform = $('soloPlatform')?.value?.trim() || '';
   try {
     await rpc('nvg_tournament_register_solo', { p_tournament: tournamentId, p_platform: platform });
@@ -3924,6 +3933,7 @@ async function registerSolo(tournamentId) {
 // Inscription à un tournoi en équipe sans équipe pour le moment : le joueur rejoint l'évènement,
 // et pourra rejoindre ou créer une équipe ensuite depuis « Mon espace ».
 async function joinWithoutTeam(tournamentId) {
+  if (blockVolunteer()) return;
   try {
     await rpc('nvg_tournament_join_event', { p_tournament: tournamentId });
     notify('Tu es inscrit sans équipe. Tu pourras rejoindre ou créer une équipe depuis « Mon espace ».');
@@ -3935,6 +3945,7 @@ async function joinWithoutTeam(tournamentId) {
 }
 
 async function createTeam(tournamentId) {
+  if (blockVolunteer()) return;
   const name = $('teamName')?.value?.trim() || '';
   const tag = $('teamTag')?.value?.trim() || '';
   if (!name) {
@@ -3960,6 +3971,7 @@ async function createTeam(tournamentId) {
 }
 
 async function joinTeam() {
+  if (blockVolunteer()) return;
   if (!currentUser) { goAccount('info'); return; }
   const code = $('joinCode').value.trim();
   if (!code) { notify('Saisis un code d’invitation.', true); return; }
@@ -4287,6 +4299,7 @@ function requireIdentity() {
 }
 
 async function joinEventFromManage() {
+  if (blockVolunteer()) return;
   if (!manageTournamentId || !requireIdentity()) return;
   try {
     await rpc('nvg_tournament_join_event', { p_tournament: manageTournamentId });
@@ -4310,6 +4323,7 @@ async function savePlayerPseudo(tournamentId) {
 }
 
 async function createTeamFromManage(tournamentId) {
+  if (blockVolunteer()) return;
   if (!requireIdentity()) return;
   const name = $('manageTeamName')?.value.trim() || '';
   const tag = $('manageTeamTag')?.value.trim() || '';
@@ -4363,6 +4377,7 @@ async function setTeamCaptain(teamId, userId) {
 }
 
 async function joinTeamFromManage() {
+  if (blockVolunteer()) return;
   if (!requireIdentity()) return;
   const code = $('manageJoinCode')?.value.trim() || '';
   if (!code) { notify('Saisis un code d’invitation.', true); return; }
@@ -4474,6 +4489,7 @@ async function saveRegistrationPseudo(regId) {
 }
 
 async function registerTeam(teamId) {
+  if (blockVolunteer()) return;
   const team = myTeams.find((t) => t.id === teamId);
   if (!team) return;
   const platform = window.prompt('Pseudo ou identifiant en jeu (facultatif) :', '') ?? '';
@@ -6553,6 +6569,14 @@ async function showProfile() {
       if ($('profileLastName')) $('profileLastName').value = profileIdentity.last_name;
       if ($('profileBirthDate')) $('profileBirthDate').value = profileIdentity.birth_date;
       $('profileHint')?.classList.toggle('hidden', identityComplete());
+    }
+    const { data: kindRow, error: kindError } = await supabaseClient.from('nvg_users')
+      .select('account_kind')
+      .eq('id', currentUser.id)
+      .maybeSingle();
+    isVolunteerAccount = !kindError && kindRow?.account_kind === 'volunteer';
+    if (isVolunteerAccount && $('memberSubtitle')) {
+      $('memberSubtitle').textContent = 'Compte bénévole — application NVG uniquement, pas d’inscription au tournoi.';
     }
   } catch (_) { /* profil facultatif */ }
 }

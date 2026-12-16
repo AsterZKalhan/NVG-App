@@ -1,6 +1,6 @@
 // --- SESSION PARTAGÉE ENTRE LES ESPACES NVG ---
-// Une même connexion sert sur app.nvg-tv.com, bot-discord.nvg-tv.com et
-// letournoides9mondes.nvg-tv.com. Le jeton Supabase est conservé dans des
+// Une même connexion sert sur app.nvg-tv.com, bot-discord.nvg-tv.com,
+// letournoides9mondes.nvg-tv.com et benevoles.nvg-tv.com. Le jeton Supabase est conservé dans des
 // cookies du domaine parent .nvg-tv.com au lieu du stockage local, qui est
 // propre à chaque sous-domaine.
 //
