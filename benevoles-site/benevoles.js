@@ -1118,7 +1118,11 @@ function renderQuestionAdmin() {
   }
   $('questionAdminList').innerHTML = questionRows.map((item) => {
     const who = item.target === 'all' ? 'Tous les bénévoles' : item.target === 'sector' ? sectorLabel(item.sector) : 'Bénévoles choisis';
-    const answers = (item.answers || []).map((answer) => `${escapeHtml(personLabel(answer))} : ${escapeHtml(answer.answer)}`).join('<br>');
+    const answers = (item.answers || []).map((answer) => {
+      if (item.kind !== 'multi') return `<p>${escapeHtml(personLabel(answer))} : ${escapeHtml(answer.answer)}</p>`;
+      const lines = String(answer.answer || '').split(',').map((choice) => choice.trim()).filter(Boolean);
+      return `<p>${escapeHtml(personLabel(answer))}</p>${lines.map((choice) => `<p>- ${escapeHtml(choice)}</p>`).join('')}`;
+    }).join('');
     return `
       <article class="rounded-2xl border border-[#1f293d] bg-[#121722] p-4 space-y-2" data-admin-question="${escapeHtml(item.id)}">
         <div class="flex flex-wrap items-start justify-between gap-2">
@@ -1131,7 +1135,7 @@ function renderQuestionAdmin() {
             <button type="button" data-delete-question class="text-[11px] font-bold text-red-400">Supprimer</button>
           </div>
         </div>
-        ${answers ? `<p class="text-xs text-gray-300">${answers}</p>` : ''}
+        ${answers ? `<div class="space-y-0.5 text-xs text-gray-300">${answers}</div>` : ''}
       </article>`;
   }).join('');
 }
