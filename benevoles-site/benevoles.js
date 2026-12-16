@@ -212,15 +212,14 @@ async function loadSession() {
 
   show('wrongAccount', !isVolunteer && !isAdmin);
   show('spaceNav', isVolunteer || isAdmin);
-  document.querySelectorAll('[data-space="fiche"], [data-space="presence"], [data-space="tournois"]').forEach((button) => {
+  document.querySelectorAll('[data-space="fiche"], [data-space="presence"], [data-space="tournois"], [data-space="contact"]').forEach((button) => {
     button.classList.toggle('hidden', !isVolunteer);
   });
-  document.querySelectorAll('[data-space="planning"], [data-space="admin"], [data-space="postulants"]').forEach((button) => {
+  document.querySelectorAll('[data-space="planning"], [data-space="admin"], [data-space="postulants"], [data-space="messages"]').forEach((button) => {
     button.classList.toggle('hidden', !isAdmin);
   });
   $('contactForm')?.classList.toggle('hidden', !isVolunteer);
   $('questionAdmin')?.classList.toggle('hidden', !isAdmin);
-  $('adminInbox')?.classList.toggle('hidden', !isAdmin);
 
   if (isVolunteer) {
     await loadSheet(profile);
@@ -261,8 +260,6 @@ async function loadSheet(profile) {
   $('sheetCity').value = data.city || '';
   if (data.age) $('sheetAge').value = data.age;
   if (data.contact_email) $('sheetEmail').value = data.contact_email;
-  $('myStatus').textContent = data.status === 'confirmed' ? 'Membre confirmé' : statusLabel(data.status);
-  $('accountRank').textContent = isAdmin ? 'Organisation' : 'Petit Viking Bénévole';
   const note = $('adminNotePublic');
   if (data.admin_note) {
     note.textContent = 'Message de l\'organisation : ' + data.admin_note;
@@ -281,8 +278,6 @@ function renderAdmin() {
     return;
   }
   $('adminList').innerHTML = rows.map((row) => {
-    const roles = (row.roles || []).map((id) => ROLES.find((role) => role.id === id)?.label || id).join(', ');
-    const birth = row.birth_date ? new Date(row.birth_date + 'T12:00:00').toLocaleDateString('fr-FR') : '—';
     return `
       <article class="bg-[#121722] border border-[#1f293d] rounded-2xl p-5 space-y-3" data-user="${escapeHtml(row.user_id)}">
         <div class="flex flex-wrap items-start justify-between gap-3">
@@ -290,21 +285,9 @@ function renderAdmin() {
             <h3 class="text-sm font-black text-white">${escapeHtml(row.name || 'Sans pseudo')}</h3>
             <p class="text-[11px] text-gray-400">${escapeHtml(row.first_name || '')} ${escapeHtml(row.last_name || '')} · ${escapeHtml(row.email || '')}</p>
           </div>
-          <span class="text-[10px] font-black uppercase tracking-wider text-amber-300">${escapeHtml(statusLabel(row.status))}</span>
         </div>
-        <dl class="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1 text-xs text-gray-300">
-          <div><span class="text-gray-500">Téléphone</span> · ${escapeHtml(row.phone || '—')}</div>
-          <div><span class="text-gray-500">Ville</span> · ${escapeHtml(row.city || '—')}</div>
-          <div><span class="text-gray-500">Naissance</span> · ${escapeHtml(birth)}</div>
-          <div><span class="text-gray-500">Urgence</span> · ${escapeHtml(row.emergency_name || '—')} ${escapeHtml(row.emergency_phone || '')}</div>
-          <div class="sm:col-span-2"><span class="text-gray-500">Secteurs</span> · ${escapeHtml(roles || '—')}</div>
-        </dl>
-        ${row.availability ? `<p class="text-xs text-gray-300"><span class="text-gray-500">Disponibilités.</span> ${escapeHtml(row.availability)}</p>` : ''}
-        ${row.comment ? `<p class="text-xs text-gray-300"><span class="text-gray-500">Commentaire.</span> ${escapeHtml(row.comment)}</p>` : ''}
+        <p class="text-xs text-gray-300"><span class="text-gray-500">Ville</span> · ${escapeHtml(row.city || '—')}</p>
         <div class="flex flex-col sm:flex-row gap-2">
-          <select data-status class="bg-[#07090e] border border-[#1f293d] rounded-lg px-3 py-2 text-xs text-white">
-            ${Object.keys(STATUS_LABELS).map((key) => `<option value="${key}" ${row.status === key ? 'selected' : ''}>${STATUS_LABELS[key]}</option>`).join('')}
-          </select>
           <input data-note type="text" maxlength="2000" value="${escapeHtml(row.admin_note || '')}" placeholder="Note interne ou message au bénévole" class="flex-1 bg-[#07090e] border border-[#1f293d] rounded-lg px-3 py-2 text-xs text-white">
           <button type="button" data-save class="px-4 py-2 bg-amber-500 hover:bg-amber-400 text-black font-black text-xs rounded-lg">Enregistrer</button>
         </div>
@@ -330,7 +313,8 @@ async function loadAdmin() {
 
 async function saveAdminRow(article) {
   const userId = article.getAttribute('data-user');
-  const status = article.querySelector('[data-status]').value;
+  const row = adminRows.find((item) => item.user_id === userId);
+  const status = row?.status || 'confirmed';
   const note = article.querySelector('[data-note]').value;
   const { error } = await supabaseClient.rpc('nvg_volunteer_set_status', {
     p_user_id: userId,
@@ -341,13 +325,11 @@ async function saveAdminRow(article) {
     $('adminStatus').textContent = 'Enregistrement impossible : ' + error.message;
     return;
   }
-  const row = adminRows.find((item) => item.user_id === userId);
   if (row) {
-    row.status = status;
     row.admin_note = note.trim() || null;
   }
   renderAdmin();
-  $('adminStatus').textContent = 'Statut enregistré. ' + $('adminStatus').textContent;
+  $('adminStatus').textContent = 'Note enregistrée.';
 }
 
 $('loginForm').addEventListener('submit', async (event) => {
@@ -448,7 +430,6 @@ $('sheetForm').addEventListener('submit', async (event) => {
   }
   status.textContent = 'Enregistré.';
   $('accountName').textContent = $('sheetName').value.trim();
-  $('myStatus').textContent = 'Membre confirmé';
 });
 
 $('confirmSubmit').addEventListener('click', async () => {
@@ -578,6 +559,7 @@ function showSpace(name) {
     planning: 'planningSection',
     postulants: 'postulantsSection',
     contact: 'contactSection',
+    messages: 'messagesSection',
     questions: 'questionsSection',
     admin: 'adminSection'
   };
