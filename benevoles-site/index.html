@@ -110,8 +110,10 @@
 
     <nav id="spaceNav" class="hidden flex flex-wrap gap-2">
       <button type="button" data-space="fiche" class="space-tab px-3 py-2 rounded-lg text-[11px] font-black uppercase tracking-wider border border-[#1f293d] bg-[#121722] text-gray-300">Fiche</button>
+      <button type="button" data-space="tournois" class="space-tab px-3 py-2 rounded-lg text-[11px] font-black uppercase tracking-wider border border-[#1f293d] bg-[#121722] text-gray-300">Tournois</button>
       <button type="button" data-space="presence" class="space-tab px-3 py-2 rounded-lg text-[11px] font-black uppercase tracking-wider border border-[#1f293d] bg-[#121722] text-gray-300">Présences</button>
       <button type="button" data-space="planning" class="space-tab hidden px-3 py-2 rounded-lg text-[11px] font-black uppercase tracking-wider border border-[#1f293d] bg-[#121722] text-gray-300">Planning</button>
+      <button type="button" data-space="postulants" class="space-tab hidden px-3 py-2 rounded-lg text-[11px] font-black uppercase tracking-wider border border-[#1f293d] bg-[#121722] text-gray-300">Postulants</button>
       <button type="button" data-space="contact" class="space-tab px-3 py-2 rounded-lg text-[11px] font-black uppercase tracking-wider border border-[#1f293d] bg-[#121722] text-gray-300">Contact</button>
       <button type="button" data-space="questions" class="space-tab px-3 py-2 rounded-lg text-[11px] font-black uppercase tracking-wider border border-[#1f293d] bg-[#121722] text-gray-300">Questions <span id="questionBadge" class="hidden ml-1 inline-flex min-w-[1.1rem] justify-center rounded-full bg-red-600 px-1 text-[10px] text-white">1</span></button>
       <button type="button" data-space="admin" class="space-tab hidden px-3 py-2 rounded-lg text-[11px] font-black uppercase tracking-wider border border-[#1f293d] bg-[#121722] text-gray-300">Bénévoles</button>
@@ -124,6 +126,7 @@
           <span id="myStatus" class="text-[11px] font-black uppercase tracking-wider px-3 py-1 rounded-full border border-[#1f293d] text-amber-300"></span>
         </div>
         <p id="welcomeConfirmed" class="hidden text-xs font-bold text-emerald-400">Adresse e-mail validée. Tu peux remplir ta fiche.</p>
+        <p class="text-xs text-gray-400">Petit Viking Bénévole à l'inscription, Viking Bénévole une fois ta présence validée. Ce titre n'existe que ici : sur l'application et le tournoi, le compte reste un membre.</p>
         <p class="text-xs text-gray-400">L'organisation confirme ta place depuis ce site. En attendant, tu peux déjà ouvrir <a href="https://app.nvg-tv.com/" class="text-amber-400 hover:underline">l'application NVG</a> avec ce compte.</p>
         <p id="adminNotePublic" class="hidden text-xs text-gray-300 bg-[#07090e] border border-[#1f293d] rounded-xl px-4 py-3"></p>
       </div>
@@ -184,10 +187,75 @@
       </div>
     </section>
 
+    <section id="tournoisSection" class="space-panel hidden space-y-4">
+      <div>
+        <h2 class="text-lg font-black text-white">Tournois à venir</h2>
+        <p class="text-xs text-gray-400 mt-1">Choisis un tournoi et postule. Les jours proposés sont ceux de la préparation, du tournoi et du démontage.</p>
+      </div>
+      <div id="calendarList" class="space-y-3"></div>
+      <form id="applyForm" class="hidden bg-[#121722] border border-[#1f293d] rounded-2xl p-5 space-y-3">
+        <h3 id="applyTitle" class="text-sm font-black text-white">Candidature</h3>
+        <input id="applyTournament" type="hidden">
+        <input id="applyHoney" type="text" tabindex="-1" autocomplete="off" class="hidden" aria-hidden="true">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <input id="applyLastName" required maxlength="60" placeholder="Nom" class="w-full bg-[#07090e] border border-[#1f293d] rounded-xl px-4 py-3 text-sm text-white">
+          <input id="applyPseudo" required maxlength="40" placeholder="Pseudo" class="w-full bg-[#07090e] border border-[#1f293d] rounded-xl px-4 py-3 text-sm text-white">
+          <input id="applyFirstName" required maxlength="60" placeholder="Prénom" class="w-full bg-[#07090e] border border-[#1f293d] rounded-xl px-4 py-3 text-sm text-white">
+          <input id="applyEmail" type="email" required maxlength="120" placeholder="Mail de contact" class="w-full bg-[#07090e] border border-[#1f293d] rounded-xl px-4 py-3 text-sm text-white">
+          <input id="applyAge" type="number" required min="10" max="99" placeholder="Âge" class="w-full bg-[#07090e] border border-[#1f293d] rounded-xl px-4 py-3 text-sm text-white">
+          <input id="applyCity" required maxlength="80" placeholder="Ville" class="w-full bg-[#07090e] border border-[#1f293d] rounded-xl px-4 py-3 text-sm text-white">
+        </div>
+        <fieldset class="space-y-2">
+          <legend class="text-[10px] font-black uppercase tracking-wider text-gray-400">Dates de disponibilité</legend>
+          <label class="flex items-center gap-2 text-xs text-amber-300">
+            <input id="applyAll" type="checkbox" class="accent-red-600">
+            Toute la durée de l'événement, préparation et démontage
+          </label>
+          <div id="applyDays" class="space-y-2"></div>
+        </fieldset>
+        <fieldset class="space-y-2">
+          <legend class="text-[10px] font-black uppercase tracking-wider text-gray-400">Expériences passées en bénévolat</legend>
+          <div class="flex gap-4 text-sm">
+            <label class="inline-flex items-center gap-2"><input type="radio" name="applyExperience" value="yes" required class="accent-red-600"> Oui</label>
+            <label class="inline-flex items-center gap-2"><input type="radio" name="applyExperience" value="no" class="accent-red-600"> Non</label>
+          </div>
+          <textarea id="applyExperienceText" maxlength="1000" rows="2" placeholder="Indique quelques événements où tu as pu faire du bénévolat" class="hidden w-full bg-[#07090e] border border-[#1f293d] rounded-xl px-4 py-3 text-sm text-white"></textarea>
+        </fieldset>
+        <fieldset>
+          <legend class="text-[10px] font-black uppercase tracking-wider text-gray-400 mb-2">Connais-tu la Virtual Lan ?</legend>
+          <div class="flex gap-4 text-sm">
+            <label class="inline-flex items-center gap-2"><input type="radio" name="applyVirtual" value="yes" required class="accent-red-600"> Oui</label>
+            <label class="inline-flex items-center gap-2"><input type="radio" name="applyVirtual" value="no" class="accent-red-600"> Non</label>
+          </div>
+        </fieldset>
+        <fieldset>
+          <legend class="text-[10px] font-black uppercase tracking-wider text-gray-400 mb-2">As-tu déjà participé à une LAN party ?</legend>
+          <div class="flex gap-4 text-sm">
+            <label class="inline-flex items-center gap-2"><input type="radio" name="applyLan" value="yes" required class="accent-red-600"> Oui</label>
+            <label class="inline-flex items-center gap-2"><input type="radio" name="applyLan" value="no" class="accent-red-600"> Non</label>
+          </div>
+        </fieldset>
+        <input id="applyPhone" type="tel" required maxlength="30" placeholder="Numéro de téléphone" class="w-full bg-[#07090e] border border-[#1f293d] rounded-xl px-4 py-3 text-sm text-white">
+        <textarea id="applyNote" required maxlength="2000" rows="3" placeholder="Un petit mot pour l'organisation" class="w-full bg-[#07090e] border border-[#1f293d] rounded-xl px-4 py-3 text-sm text-white"></textarea>
+        <div class="flex flex-wrap items-end gap-2">
+          <label class="block flex-1 min-w-[180px]">
+            <span id="applyCaptchaQuestion" class="mb-1 block text-[10px] font-black uppercase tracking-wider text-gray-400">Combien font … ?</span>
+            <input id="applyCaptchaAnswer" required inputmode="numeric" autocomplete="off" placeholder="Résultat" class="w-full bg-[#07090e] border border-[#1f293d] rounded-xl px-4 py-3 text-sm text-white">
+          </label>
+          <button type="button" id="applyCaptchaRefresh" class="px-3 py-3 bg-white/5 hover:bg-white/10 border border-[#1f293d] text-gray-300 font-bold text-xs rounded-xl">↻</button>
+        </div>
+        <div class="flex flex-wrap items-center gap-3">
+          <button type="submit" class="px-5 py-3 bg-amber-500 hover:bg-amber-400 text-black font-black text-sm rounded-xl">Envoyer ma candidature</button>
+          <button type="button" id="applyCancel" class="px-4 py-3 bg-white/5 border border-[#1f293d] text-gray-200 font-bold text-xs rounded-xl">Fermer</button>
+          <p id="applyStatus" class="text-xs text-gray-400"></p>
+        </div>
+      </form>
+    </section>
+
     <section id="presenceSection" class="space-panel hidden space-y-4">
       <div>
         <h2 class="text-lg font-black text-white">Mes présences</h2>
-        <p class="text-xs text-gray-400 mt-1">Coche les moments où tu es disponible. Le 29 décembre compte à la fois pour la préparation de la salle et pour la LAN. Le démontage est le 1er et le 2 janvier.</p>
+        <p id="presenceIntro" class="text-xs text-gray-400 mt-1">Les jours affichés sont ceux de l'événement choisi dans le planning.</p>
       </div>
       <div id="presenceBoard" class="space-y-3"></div>
       <div class="flex flex-wrap items-center gap-3">
@@ -203,8 +271,30 @@
     <section id="planningSection" class="space-panel hidden space-y-4">
       <div>
         <h2 class="text-lg font-black text-white">Planning</h2>
-        <p class="text-xs text-gray-400 mt-1">Activités de présence par secteur. Tu peux y placer les bénévoles qui se sont déclarés présents sur le créneau.</p>
+        <p class="text-xs text-gray-400 mt-1">Choisis un tournoi du site tournoi, puis les jours de préparation et de démontage. Les jours du tournoi s'ajoutent seuls.</p>
       </div>
+      <form id="campaignForm" class="bg-[#121722] border border-[#1f293d] rounded-2xl p-5 space-y-3">
+        <label class="block text-[10px] font-black uppercase tracking-wider text-gray-400" for="campaignTournament">Tournoi</label>
+        <select id="campaignTournament" class="w-full bg-[#07090e] border border-[#1f293d] rounded-xl px-3 py-3 text-sm text-white"></select>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <label class="text-[10px] font-black uppercase tracking-wider text-gray-400">Préparation du
+            <input id="prepStart" type="date" required class="mt-1 w-full bg-[#07090e] border border-[#1f293d] rounded-xl px-3 py-3 text-sm text-white">
+          </label>
+          <label class="text-[10px] font-black uppercase tracking-wider text-gray-400">au
+            <input id="prepEnd" type="date" required class="mt-1 w-full bg-[#07090e] border border-[#1f293d] rounded-xl px-3 py-3 text-sm text-white">
+          </label>
+          <label class="text-[10px] font-black uppercase tracking-wider text-gray-400">Démontage du
+            <input id="teardownStart" type="date" required class="mt-1 w-full bg-[#07090e] border border-[#1f293d] rounded-xl px-3 py-3 text-sm text-white">
+          </label>
+          <label class="text-[10px] font-black uppercase tracking-wider text-gray-400">au
+            <input id="teardownEnd" type="date" required class="mt-1 w-full bg-[#07090e] border border-[#1f293d] rounded-xl px-3 py-3 text-sm text-white">
+          </label>
+        </div>
+        <div class="flex flex-wrap items-center gap-3">
+          <button type="submit" class="px-5 py-3 bg-amber-500 hover:bg-amber-400 text-black font-black text-sm rounded-xl">Enregistrer les jours</button>
+          <p id="campaignHint" class="text-xs text-gray-400"></p>
+        </div>
+      </form>
       <form id="activityForm" class="bg-[#121722] border border-[#1f293d] rounded-2xl p-5 grid grid-cols-1 sm:grid-cols-2 gap-3">
         <input id="activityId" type="hidden">
         <select id="activitySector" class="bg-[#07090e] border border-[#1f293d] rounded-xl px-3 py-3 text-sm text-white"></select>
@@ -281,6 +371,14 @@
         </form>
         <div id="questionAdminList" class="space-y-3"></div>
       </div>
+    </section>
+
+    <section id="postulantsSection" class="space-panel hidden space-y-4">
+      <div>
+        <h2 class="text-lg font-black text-white">Postulants</h2>
+        <p class="text-xs text-gray-400 mt-1">Prénom, pseudo et âge. Ouvre une candidature pour le détail, puis valide ou refuse la présence.</p>
+      </div>
+      <div id="applicantList" class="space-y-3"></div>
     </section>
 
     <section id="adminSection" class="space-panel hidden space-y-4">

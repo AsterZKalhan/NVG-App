@@ -20,15 +20,8 @@ const SLOTS = [
   { id: 'soir', label: 'Soir' }
 ];
 
-const DAYS = [
-  { day: '2026-12-27', label: 'Dim. 27 déc.', phases: 'Préparation de la salle' },
-  { day: '2026-12-28', label: 'Lun. 28 déc.', phases: 'Préparation de la salle' },
-  { day: '2026-12-29', label: 'Mar. 29 déc.', phases: 'Préparation de la salle et LAN' },
-  { day: '2026-12-30', label: 'Mer. 30 déc.', phases: 'Bénévolat de la LAN' },
-  { day: '2026-12-31', label: 'Jeu. 31 déc.', phases: 'Bénévolat de la LAN' },
-  { day: '2027-01-01', label: 'Ven. 1er jan.', phases: 'Démontage' },
-  { day: '2027-01-02', label: 'Sam. 2 jan.', phases: 'Démontage' }
-];
+let eventDays = [];
+let chosenEvent = null;
 
 const STATUS_LABELS = {
   pending: 'En attente',
@@ -206,14 +199,14 @@ async function loadSession() {
   show('account', true);
   show('guestSection', false);
   $('accountName').textContent = profile?.name || currentUser.email || '';
-  $('accountRank').textContent = isAdmin ? 'Organisation' : (isVolunteer ? 'Bénévole' : (profile?.rank || ''));
+  $('accountRank').textContent = isAdmin ? 'Organisation' : (isVolunteer ? 'Petit Viking Bénévole' : (profile?.rank || ''));
 
   show('wrongAccount', !isVolunteer && !isAdmin);
   show('spaceNav', isVolunteer || isAdmin);
-  document.querySelectorAll('[data-space="fiche"], [data-space="presence"]').forEach((button) => {
+  document.querySelectorAll('[data-space="fiche"], [data-space="presence"], [data-space="tournois"]').forEach((button) => {
     button.classList.toggle('hidden', !isVolunteer);
   });
-  document.querySelectorAll('[data-space="planning"], [data-space="admin"]').forEach((button) => {
+  document.querySelectorAll('[data-space="planning"], [data-space="admin"], [data-space="postulants"]').forEach((button) => {
     button.classList.toggle('hidden', !isAdmin);
   });
   $('contactForm')?.classList.toggle('hidden', !isVolunteer);
@@ -224,6 +217,7 @@ async function loadSession() {
     await loadSheet(profile);
     if (justConfirmed) $('welcomeConfirmed')?.classList.remove('hidden');
     await loadVolunteerSpace();
+    await loadCalendar();
   }
   if (isAdmin) {
     await loadAdmin();
@@ -231,6 +225,8 @@ async function loadSession() {
     await loadPlanning();
     await loadInbox();
     await loadQuestionAdmin();
+    await loadCalendar();
+    await loadApplicants();
   }
   if (isVolunteer || isAdmin) showSpace(isVolunteer ? 'fiche' : 'planning');
   justConfirmed = false;
@@ -245,7 +241,7 @@ async function loadSheet(profile) {
     $('sheetBirth').value = profile.birth_date || '';
   }
   const { data, error } = await supabaseClient.from('nvg_volunteers')
-    .select('phone, city, roles, availability, comment, emergency_name, emergency_phone, status, admin_note')
+    .select('phone, city, roles, availability, comment, emergency_name, emergency_phone, status, admin_note, volunteer_title')
     .eq('user_id', currentUser.id)
     .maybeSingle();
   if (error) {
@@ -261,6 +257,9 @@ async function loadSheet(profile) {
   $('sheetEmergencyPhone').value = data.emergency_phone || '';
   paintRoles(data.roles || []);
   $('myStatus').textContent = statusLabel(data.status);
+  if (isVolunteer && !isAdmin) {
+    $('accountRank').textContent = data.volunteer_title === 'viking' ? 'Viking Bénévole' : 'Petit Viking Bénévole';
+  }
   const note = $('adminNotePublic');
   if (data.admin_note) {
     note.textContent = 'Message de l\'organisation : ' + data.admin_note;
@@ -509,6 +508,8 @@ $('adminFilter').addEventListener('change', renderAdmin);
 let presenceSet = new Set();
 let planningData = { volunteers: [], activities: [] };
 let questionRows = [];
+let calendarRows = [];
+let applyCaptcha = 0;
 
 function dayText(value) {
   return String(value || '').slice(0, 10);
@@ -522,15 +523,62 @@ function slotLabel(id) {
   return SLOTS.find((slot) => slot.id === id)?.label || id || '';
 }
 
+function pad2(value) {
+  return String(value).padStart(2, '0');
+}
+
+function expandDays(start, end) {
+  const days = [];
+  if (!start) return days;
+  const cur = new Date(String(start).slice(0, 10) + 'T12:00:00');
+  const last = new Date(String(end || start).slice(0, 10) + 'T12:00:00');
+  if (Number.isNaN(cur.getTime()) || Number.isNaN(last.getTime())) return days;
+  const fmt = new Intl.DateTimeFormat('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' });
+  while (cur <= last && days.length < 31) {
+    days.push({
+      day: cur.getFullYear() + '-' + pad2(cur.getMonth() + 1) + '-' + pad2(cur.getDate()),
+      label: fmt.format(cur)
+    });
+    cur.setDate(cur.getDate() + 1);
+  }
+  return days;
+}
+
+function applyEvent(event) {
+  const start = event && (event.date_debut || event.dateDebut);
+  chosenEvent = start ? {
+    id: event.id,
+    title: event.title || 'Événement',
+    date_debut: String(start).slice(0, 10),
+    date_fin: String(event.date_fin || event.dateFin || start).slice(0, 10)
+  } : null;
+  eventDays = chosenEvent ? expandDays(chosenEvent.date_debut, chosenEvent.date_fin) : [];
+  const intro = $('presenceIntro');
+  if (intro) {
+    intro.textContent = chosenEvent
+      ? 'Présences pour ' + chosenEvent.title + ', du ' + dayLabel(chosenEvent.date_debut) + ' au ' + dayLabel(chosenEvent.date_fin) + '.'
+      : 'L\'organisation n\'a pas encore choisi l\'événement dans le planning.';
+  }
+  const hint = $('planningEventHint');
+  if (hint) {
+    hint.textContent = chosenEvent
+      ? eventDays.length + ' jour(s), du ' + dayLabel(chosenEvent.date_debut) + ' au ' + dayLabel(chosenEvent.date_fin) + '.'
+      : 'Sans événement, les présences et les activités ne peuvent pas être enregistrées.';
+  }
+  if ($('activityDay')) fillPlanningSelects();
+}
+
 function dayLabel(day) {
-  return DAYS.find((item) => item.day === dayText(day))?.label || dayText(day);
+  return eventDays.find((item) => item.day === dayText(day))?.label || dayText(day);
 }
 
 function showSpace(name) {
   const panels = {
     fiche: 'volunteerSection',
+    tournois: 'tournoisSection',
     presence: 'presenceSection',
     planning: 'planningSection',
+    postulants: 'postulantsSection',
     contact: 'contactSection',
     questions: 'questionsSection',
     admin: 'adminSection'
@@ -547,7 +595,7 @@ function showSpace(name) {
 
 function fillPlanningSelects() {
   const sectorOptions = ROLES.map((role) => `<option value="${role.id}">${escapeHtml(role.label)}</option>`).join('');
-  const dayOptions = DAYS.map((day) => `<option value="${day.day}">${escapeHtml(day.label)}</option>`).join('');
+  const dayOptions = eventDays.map((day) => `<option value="${day.day}">${escapeHtml(day.label)}</option>`).join('');
   const slotOptions = SLOTS.map((slot) => `<option value="${slot.id}">${escapeHtml(slot.label)}</option>`).join('');
   $('activitySector').innerHTML = sectorOptions;
   $('activityDay').innerHTML = dayOptions;
@@ -558,10 +606,15 @@ function fillPlanningSelects() {
 }
 
 function renderPresence() {
-  $('presenceBoard').innerHTML = DAYS.map((day) => `
+  if (!eventDays.length) {
+    $('presenceBoard').innerHTML = '<p class="text-xs text-gray-500">Aucun jour pour le moment. L\'organisation choisit l\'événement dans le planning.</p>';
+    $('presenceSave')?.classList.add('hidden');
+    return;
+  }
+  $('presenceSave')?.classList.remove('hidden');
+  $('presenceBoard').innerHTML = eventDays.map((day) => `
     <article class="bg-[#121722] border border-[#1f293d] rounded-2xl p-4">
       <p class="text-sm font-black text-white">${escapeHtml(day.label)}</p>
-      <p class="text-[10px] font-bold uppercase tracking-wider text-amber-300">${escapeHtml(day.phases)}</p>
       <div class="mt-3 flex flex-wrap gap-2">
         ${SLOTS.map((slot) => `
           <label class="inline-flex items-center gap-2 rounded-xl border border-[#1f293d] bg-[#07090e] px-3 py-2 text-xs text-gray-200">
@@ -964,4 +1017,298 @@ $('myQuestions').addEventListener('click', async (event) => {
 
 window.showAuthForm = showAuthForm;
 paintRoles([]);
+
+function frDay(value) {
+  const day = dayText(value);
+  if (!/^\d{4}-\d{2}-\d{2}/.test(day)) return '';
+  return new Date(day.slice(0, 10) + 'T12:00:00').toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' });
+}
+
+function frWhen(value) {
+  const raw = String(value || '');
+  if (raw.includes('T')) {
+    const date = new Date(raw);
+    if (!Number.isNaN(date.getTime())) {
+      return date.toLocaleDateString('fr-FR', { timeZone: 'Europe/Paris', weekday: 'short', day: 'numeric', month: 'short' });
+    }
+  }
+  return frDay(raw);
+}
+
+function decorateCampaignDays(days) {
+  return (days || []).map((item) => ({
+    day: dayText(item.day),
+    phase: item.phase || '',
+    label: frDay(item.day)
+  }));
+}
+
+function renderCalendar() {
+  const list = $('calendarList');
+  if (!list) return;
+  if (!calendarRows.length) {
+    list.innerHTML = '<p class="text-xs text-gray-500">Aucun tournoi à venir pour le moment.</p>';
+    return;
+  }
+  list.innerHTML = calendarRows.map((row) => {
+    const open = Array.isArray(row.days) && row.days.length > 0;
+    const status = row.application_status === 'accepted'
+      ? 'Présence validée'
+      : row.application_status === 'pending'
+        ? 'Candidature envoyée'
+        : row.application_status === 'refused'
+          ? 'Candidature refusée'
+          : '';
+    const action = !isVolunteer || !open
+      ? ''
+      : row.application_status === 'accepted'
+        ? ''
+        : `<button type="button" data-apply="${escapeHtml(row.id)}" class="px-4 py-2 bg-amber-500 hover:bg-amber-400 text-black font-black text-xs rounded-lg">${row.application_status ? 'Modifier ma candidature' : 'Postuler en tant que bénévole'}</button>`;
+    return `
+      <article class="rounded-2xl border border-[#1f293d] bg-[#121722] p-4 space-y-2">
+        <h3 class="text-sm font-black text-white">${escapeHtml(row.name)}</h3>
+        <p class="text-[11px] text-gray-400">Du ${escapeHtml(frWhen(row.starts_at))} au ${escapeHtml(frWhen(row.ends_at || row.starts_at))}</p>
+        <p class="text-xs text-gray-300">${open ? 'Candidatures ouvertes.' : 'L\'organisation n\'a pas encore indiqué les jours de préparation et de démontage.'}</p>
+        ${status ? `<p class="text-[11px] font-bold text-amber-300">${escapeHtml(status)}</p>` : ''}
+        ${action}
+      </article>`;
+  }).join('');
+}
+
+async function loadCalendar() {
+  const { data, error } = await supabaseClient.rpc('nvg_volunteer_calendar');
+  if (error) {
+    if ($('calendarList')) $('calendarList').innerHTML = `<p class="text-xs text-red-400">${escapeHtml(error.message)}</p>`;
+    return;
+  }
+  calendarRows = data || [];
+  renderCalendar();
+  if (isAdmin && $('campaignTournament')) fillCampaignForm();
+}
+
+function fillCampaignForm() {
+  const select = $('campaignTournament');
+  const current = select.value;
+  select.innerHTML = '<option value="">Choisir un tournoi</option>' + calendarRows.map((row) => (
+    `<option value="${escapeHtml(row.id)}">${escapeHtml(row.name)} · ${escapeHtml(frWhen(row.starts_at))}</option>`
+  )).join('');
+  if ([...select.options].some((option) => option.value === current)) select.value = current;
+  syncCampaignFields();
+}
+
+function syncCampaignFields() {
+  const row = calendarRows.find((item) => item.id === $('campaignTournament').value);
+  $('prepStart').value = dayText(row?.prep_start);
+  $('prepEnd').value = dayText(row?.prep_end);
+  $('teardownStart').value = dayText(row?.teardown_start);
+  $('teardownEnd').value = dayText(row?.teardown_end);
+  eventDays = decorateCampaignDays(row?.days);
+  if ($('activityDay')) fillPlanningSelects();
+}
+
+function ageFromBirth(value) {
+  const day = dayText(value);
+  if (!/^\d{4}-\d{2}-\d{2}/.test(day)) return '';
+  const birth = new Date(day.slice(0, 10) + 'T12:00:00');
+  const now = new Date();
+  let age = now.getFullYear() - birth.getFullYear();
+  const month = now.getMonth() - birth.getMonth();
+  if (month < 0 || (month === 0 && now.getDate() < birth.getDate())) age -= 1;
+  return age >= 10 ? String(age) : '';
+}
+
+function rollApplyCaptcha() {
+  const left = 2 + Math.floor(Math.random() * 8);
+  const right = 1 + Math.floor(Math.random() * 8);
+  applyCaptcha = left + right;
+  $('applyCaptchaQuestion').textContent = 'Combien font ' + left + ' + ' + right + ' ?';
+  $('applyCaptchaAnswer').value = '';
+}
+
+function openApply(id) {
+  const row = calendarRows.find((item) => item.id === id);
+  if (!row || !row.days?.length) return;
+  $('applyForm').classList.remove('hidden');
+  $('applyTournament').value = id;
+  $('applyTitle').textContent = 'Candidature — ' + (row.name || '');
+  $('applyLastName').value = $('sheetLastName')?.value || '';
+  $('applyPseudo').value = $('sheetName')?.value || '';
+  $('applyFirstName').value = $('sheetFirstName')?.value || '';
+  $('applyEmail').value = currentUser?.email || '';
+  $('applyAge').value = ageFromBirth($('sheetBirth')?.value);
+  $('applyCity').value = $('sheetCity')?.value || '';
+  $('applyPhone').value = $('sheetPhone')?.value || '';
+  $('applyNote').value = '';
+  $('applyExperienceText').value = '';
+  $('applyExperienceText').classList.add('hidden');
+  $('applyStatus').textContent = '';
+  $('applyHoney').value = '';
+  document.querySelectorAll('[name="applyExperience"], [name="applyVirtual"], [name="applyLan"]').forEach((input) => { input.checked = false; });
+  const days = decorateCampaignDays(row.days);
+  $('applyDays').innerHTML = days.map((day) => `
+    <div class="rounded-xl border border-[#1f293d] bg-[#07090e] px-3 py-2">
+      <p class="text-xs font-black text-white">${escapeHtml(day.label)} <span class="font-bold text-amber-300">${escapeHtml(day.phase)}</span></p>
+      <div class="mt-2 flex gap-3 text-xs">
+        <label class="inline-flex items-center gap-2"><input type="checkbox" data-apply-slot="${escapeHtml(day.day)}|matin" class="accent-red-600"> Matin</label>
+        <label class="inline-flex items-center gap-2"><input type="checkbox" data-apply-slot="${escapeHtml(day.day)}|apresmidi" class="accent-red-600"> Après-midi</label>
+      </div>
+    </div>`).join('');
+  $('applyAll').checked = false;
+  rollApplyCaptcha();
+  $('applyForm').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+function yesNo(value) {
+  return value === true ? 'Oui' : 'Non';
+}
+
+function renderApplicants(rows) {
+  const list = $('applicantList');
+  if (!rows.length) {
+    list.innerHTML = '<p class="text-xs text-gray-500">Aucune candidature.</p>';
+    return;
+  }
+  list.innerHTML = rows.map((item) => {
+    const slots = (item.slots || []).map((slot) => frDay(slot.day) + ' · ' + (slot.slot === 'matin' ? 'matin' : 'après-midi')).join('<br>');
+    const state = item.status === 'accepted' ? 'Présence validée' : item.status === 'refused' ? 'Refusée' : 'En attente';
+    return `
+      <details class="rounded-2xl border border-[#1f293d] bg-[#121722] p-4" data-applicant="${escapeHtml(item.id)}">
+        <summary class="cursor-pointer text-sm font-black text-white">${escapeHtml(item.first_name || '')} · ${escapeHtml(item.pseudo || '')} · ${escapeHtml(String(item.age || ''))} ans</summary>
+        <div class="mt-3 space-y-1 text-xs text-gray-300">
+          <p class="text-[11px] font-bold text-amber-300">${escapeHtml(item.tournament_name || '')} · ${escapeHtml(state)}</p>
+          <p>Nom : ${escapeHtml(item.last_name || '')}</p>
+          <p>Mail : ${escapeHtml(item.contact_email || '')}</p>
+          <p>Ville : ${escapeHtml(item.city || '')}</p>
+          <p>Téléphone : ${escapeHtml(item.phone || '')}</p>
+          <p>Bénévolat : ${item.experience ? 'Oui — ' + escapeHtml(item.experience_text || '') : 'Non'}</p>
+          <p>Virtual Lan : ${yesNo(item.knows_virtual_lan)}</p>
+          <p>LAN party : ${yesNo(item.did_lan)}</p>
+          <p>Mot : ${escapeHtml(item.note || '')}</p>
+          <div class="pt-1">${slots || 'Aucun créneau'}</div>
+          <div class="flex gap-2 pt-2">
+            <button type="button" data-application-status="accepted" class="px-3 py-2 bg-amber-500 text-black font-black text-[11px] rounded-lg">Valider la présence</button>
+            <button type="button" data-application-status="refused" class="px-3 py-2 bg-white/5 border border-[#1f293d] text-gray-200 font-bold text-[11px] rounded-lg">Refuser</button>
+          </div>
+        </div>
+      </details>`;
+  }).join('');
+}
+
+async function loadApplicants() {
+  const { data, error } = await supabaseClient.rpc('nvg_volunteer_applicants');
+  if (error) {
+    $('applicantList').innerHTML = `<p class="text-xs text-red-400">${escapeHtml(error.message)}</p>`;
+    return;
+  }
+  renderApplicants(data || []);
+}
+
+$('calendarList').addEventListener('click', (event) => {
+  const button = event.target.closest('[data-apply]');
+  if (button) openApply(button.dataset.apply);
+});
+
+$('applyAll').addEventListener('change', () => {
+  document.querySelectorAll('[data-apply-slot]').forEach((input) => { input.checked = $('applyAll').checked; });
+});
+
+$('applyDays').addEventListener('change', () => {
+  const boxes = [...document.querySelectorAll('[data-apply-slot]')];
+  $('applyAll').checked = boxes.length > 0 && boxes.every((input) => input.checked);
+});
+
+document.querySelectorAll('[name="applyExperience"]').forEach((input) => {
+  input.addEventListener('change', () => {
+    const yes = document.querySelector('[name="applyExperience"]:checked')?.value === 'yes';
+    $('applyExperienceText').classList.toggle('hidden', !yes);
+    $('applyExperienceText').required = yes;
+  });
+});
+
+$('applyCaptchaRefresh').addEventListener('click', rollApplyCaptcha);
+$('applyCancel').addEventListener('click', () => $('applyForm').classList.add('hidden'));
+
+$('applyForm').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  if ($('applyHoney').value) return;
+  if (String($('applyCaptchaAnswer').value).trim() !== String(applyCaptcha)) {
+    $('applyStatus').textContent = 'Le calcul ne correspond pas.';
+    rollApplyCaptcha();
+    return;
+  }
+  const experience = document.querySelector('[name="applyExperience"]:checked')?.value;
+  const virtual = document.querySelector('[name="applyVirtual"]:checked')?.value;
+  const lan = document.querySelector('[name="applyLan"]:checked')?.value;
+  const slots = [...document.querySelectorAll('[data-apply-slot]:checked')].map((input) => {
+    const [day, slot] = input.dataset.applySlot.split('|');
+    return { day, slot };
+  });
+  if (!slots.length) {
+    $('applyStatus').textContent = 'Coche au moins un créneau.';
+    return;
+  }
+  $('applyStatus').textContent = 'Envoi…';
+  const { error } = await supabaseClient.rpc('nvg_volunteer_apply', {
+    p_payload: {
+      tournament_id: $('applyTournament').value,
+      last_name: $('applyLastName').value.trim(),
+      pseudo: $('applyPseudo').value.trim(),
+      first_name: $('applyFirstName').value.trim(),
+      email: $('applyEmail').value.trim(),
+      age: Number($('applyAge').value),
+      city: $('applyCity').value.trim(),
+      slots,
+      experience: experience === 'yes',
+      experience_text: $('applyExperienceText').value.trim(),
+      knows_virtual_lan: virtual === 'yes',
+      did_lan: lan === 'yes',
+      phone: $('applyPhone').value.trim(),
+      note: $('applyNote').value.trim()
+    }
+  });
+  $('applyStatus').textContent = error ? error.message : 'Candidature envoyée.';
+  if (!error) {
+    $('applyForm').classList.add('hidden');
+    await loadCalendar();
+  } else {
+    rollApplyCaptcha();
+  }
+});
+
+$('campaignTournament').addEventListener('change', syncCampaignFields);
+$('campaignForm').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  if (!$('campaignTournament').value) {
+    $('campaignHint').textContent = 'Choisis un tournoi.';
+    return;
+  }
+  if (!window.confirm('Enregistrer ces jours ? Les présences et activités en dehors de tous les tournois ouverts seront retirées.')) return;
+  $('campaignHint').textContent = 'Enregistrement…';
+  const { error } = await supabaseClient.rpc('nvg_volunteer_save_campaign', {
+    p_tournament: $('campaignTournament').value,
+    p_prep_start: $('prepStart').value,
+    p_prep_end: $('prepEnd').value,
+    p_teardown_start: $('teardownStart').value,
+    p_teardown_end: $('teardownEnd').value
+  });
+  $('campaignHint').textContent = error ? error.message : 'Jours enregistrés.';
+  if (!error) await loadCalendar();
+});
+
+$('applicantList').addEventListener('click', async (event) => {
+  const button = event.target.closest('[data-application-status]');
+  if (!button) return;
+  const article = button.closest('[data-applicant]');
+  const { error } = await supabaseClient.rpc('nvg_volunteer_application_status', {
+    p_id: article.dataset.applicant,
+    p_status: button.dataset.applicationStatus
+  });
+  if (error) {
+    button.insertAdjacentText('afterend', ' ' + error.message);
+    return;
+  }
+  await loadApplicants();
+  if (isAdmin) await loadPlanning();
+});
+
 loadSession();
