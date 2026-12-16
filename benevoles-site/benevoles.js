@@ -24,6 +24,68 @@ const SLOTS = [
 
 let eventDays = [];
 let chosenEvent = null;
+let sheetPhotoFile = null;
+let sheetPhotoRemove = false;
+
+function volunteerPhotoUrl(path) {
+  if (!path) return '';
+  return SUPABASE_URL + '/storage/v1/object/public/volunteers/' + String(path).split('/').map(encodeURIComponent).join('/');
+}
+
+function paintSheetPhoto(src) {
+  const box = $('sheetPhotoPreview');
+  box.innerHTML = src
+    ? `<img src="${escapeHtml(src)}" alt="" class="w-full h-full object-cover">`
+    : 'Photo';
+}
+
+function compressPhoto(file) {
+  return new Promise((resolve, reject) => {
+    const image = new Image();
+    const local = URL.createObjectURL(file);
+    image.onload = () => {
+      const max = 720;
+      const scale = Math.min(1, max / Math.max(image.width, image.height));
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.max(1, Math.round(image.width * scale));
+      canvas.height = Math.max(1, Math.round(image.height * scale));
+      canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height);
+      URL.revokeObjectURL(local);
+      canvas.toBlob((blob) => {
+        if (!blob) reject(new Error('photo illisible'));
+        else resolve(blob);
+      }, 'image/jpeg', 0.82);
+    };
+    image.onerror = () => {
+      URL.revokeObjectURL(local);
+      reject(new Error('photo illisible'));
+    };
+    image.src = local;
+  });
+}
+
+async function saveSheetPhoto() {
+  const path = currentUser.id + '/photo.jpg';
+  if (sheetPhotoRemove && !sheetPhotoFile) {
+    await supabaseClient.storage.from('volunteers').remove([path]);
+    const { error } = await supabaseClient.rpc('nvg_volunteer_set_photo', { p_path: null });
+    if (error) throw error;
+    return '';
+  }
+  if (!sheetPhotoFile) return null;
+  const blob = await compressPhoto(sheetPhotoFile);
+  const { error: uploadError } = await supabaseClient.storage.from('volunteers').upload(path, blob, {
+    contentType: 'image/jpeg',
+    upsert: true
+  });
+  if (uploadError) throw uploadError;
+  const { error } = await supabaseClient.rpc('nvg_volunteer_set_photo', { p_path: path });
+  if (error) throw error;
+  sheetPhotoFile = null;
+  sheetPhotoRemove = false;
+  $('sheetPhoto').value = '';
+  return path;
+}
 
 const STATUS_LABELS = {
   pending: 'En attente',
@@ -252,7 +314,7 @@ async function loadSheet(profile) {
     $('sheetEmail').value = currentUser.email || '';
   }
   const { data, error } = await supabaseClient.from('nvg_volunteers')
-    .select('city, status, admin_note, age, contact_email')
+    .select('city, status, admin_note, age, contact_email, photo_path, updated_at')
     .eq('user_id', currentUser.id)
     .maybeSingle();
   if (error) {
@@ -263,6 +325,10 @@ async function loadSheet(profile) {
   $('sheetCity').value = data.city || '';
   if (data.age) $('sheetAge').value = data.age;
   if (data.contact_email) $('sheetEmail').value = data.contact_email;
+  sheetPhotoFile = null;
+  sheetPhotoRemove = false;
+  $('sheetPhoto').value = '';
+  paintSheetPhoto(data.photo_path ? volunteerPhotoUrl(data.photo_path) + '?v=' + encodeURIComponent(data.updated_at || '') : '');
   const note = $('adminNotePublic');
   if (data.admin_note) {
     note.textContent = 'Message de l\'organisation : ' + data.admin_note;
@@ -284,9 +350,12 @@ function renderAdmin() {
     return `
       <article class="bg-[#121722] border border-[#1f293d] rounded-2xl p-5 space-y-3" data-user="${escapeHtml(row.user_id)}">
         <div class="flex flex-wrap items-start justify-between gap-3">
-          <div>
+          <div class="flex items-center gap-3">
+            ${row.photo_path ? `<img src="${escapeHtml(volunteerPhotoUrl(row.photo_path))}" alt="" class="w-14 h-14 rounded-xl object-cover border border-[#1f293d]">` : '<div class="w-14 h-14 rounded-xl border border-[#1f293d] bg-[#07090e]"></div>'}
+            <div>
             <h3 class="text-sm font-black text-white">${escapeHtml(row.name || 'Sans pseudo')}</h3>
             <p class="text-[11px] text-gray-400">${escapeHtml(row.first_name || '')} ${escapeHtml(row.last_name || '')} · ${escapeHtml(row.email || '')}</p>
+            </div>
           </div>
         </div>
         <p class="text-xs text-gray-300"><span class="text-gray-500">Ville</span> · ${escapeHtml(row.city || '—')}</p>
@@ -431,8 +500,30 @@ $('sheetForm').addEventListener('submit', async (event) => {
     status.textContent = 'Enregistrement impossible : ' + (error.message || error);
     return;
   }
+  try {
+    const path = await saveSheetPhoto();
+    if (path !== null) paintSheetPhoto(path ? volunteerPhotoUrl(path) + '?v=' + Date.now() : '');
+  } catch (err) {
+    status.textContent = 'Fiche enregistrée, photo impossible : ' + (err.message || err);
+    return;
+  }
   status.textContent = 'Enregistré.';
   $('accountName').textContent = $('sheetName').value.trim();
+});
+
+$('sheetPhoto').addEventListener('change', () => {
+  const file = $('sheetPhoto').files && $('sheetPhoto').files[0];
+  sheetPhotoFile = file || null;
+  sheetPhotoRemove = false;
+  if (!file) return;
+  paintSheetPhoto(URL.createObjectURL(file));
+});
+
+$('sheetPhotoClear').addEventListener('click', () => {
+  sheetPhotoFile = null;
+  sheetPhotoRemove = true;
+  $('sheetPhoto').value = '';
+  paintSheetPhoto('');
 });
 
 $('confirmSubmit').addEventListener('click', async () => {
@@ -1244,8 +1335,9 @@ function renderApplicants(rows) {
     const state = item.status === 'accepted' ? 'Bénévole confirmé' : item.status === 'refused' ? 'Refusée' : 'En attente';
     return `
       <details class="rounded-2xl border border-[#1f293d] bg-[#121722] p-4" data-applicant="${escapeHtml(item.id)}">
-        <summary class="cursor-pointer text-sm font-black text-white">${escapeHtml(item.first_name || '')} · ${escapeHtml(item.pseudo || '')} · ${escapeHtml(String(item.age || ''))} ans</summary>
+        <summary class="cursor-pointer text-sm font-black text-white">${item.photo_path ? `<img src="${escapeHtml(volunteerPhotoUrl(item.photo_path))}" alt="" class="mr-2 inline-block h-8 w-8 rounded-lg object-cover align-middle">` : ''}${escapeHtml(item.first_name || '')} · ${escapeHtml(item.pseudo || '')} · ${escapeHtml(String(item.age || ''))} ans</summary>
         <div class="mt-3 space-y-1 text-xs text-gray-300">
+          ${item.photo_path ? `<img src="${escapeHtml(volunteerPhotoUrl(item.photo_path))}" alt="" class="mb-2 h-28 w-28 rounded-2xl object-cover border border-[#1f293d]">` : ''}
           <p class="text-[11px] font-bold text-amber-300">${escapeHtml(item.tournament_name || '')} · ${escapeHtml(state)}</p>
           <p>Nom : ${escapeHtml(item.last_name || '')}</p>
           <p>Mail : ${escapeHtml(item.contact_email || '')}</p>

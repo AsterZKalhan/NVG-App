@@ -136,6 +136,15 @@
 
       <form id="sheetForm" class="bg-[#121722] border border-[#1f293d] rounded-2xl p-6 space-y-4">
         <p class="text-xs text-gray-400">Ces informations ne dépendent pas d'un tournoi. Elles sont jointes à chaque candidature.</p>
+        <div class="flex items-center gap-4">
+          <div id="sheetPhotoPreview" class="w-20 h-20 shrink-0 rounded-2xl bg-[#07090e] border border-[#1f293d] overflow-hidden flex items-center justify-center text-[10px] font-bold uppercase tracking-wider text-gray-500">Photo</div>
+          <div class="space-y-2">
+            <label class="block text-[10px] font-black uppercase tracking-wider text-gray-400">Photo
+              <input id="sheetPhoto" type="file" accept="image/jpeg,image/png,image/webp" class="mt-1 block text-xs text-gray-300 file:mr-3 file:rounded-lg file:border-0 file:bg-white/10 file:px-3 file:py-2 file:text-[11px] file:font-bold file:text-white">
+            </label>
+            <button id="sheetPhotoClear" type="button" class="text-[11px] font-bold text-red-400">Retirer la photo</button>
+          </div>
+        </div>
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <label class="block text-[10px] font-black uppercase tracking-wider text-gray-400">Nom
             <input id="sheetLastName" type="text" maxlength="60" required class="mt-1 w-full bg-[#07090e] border border-[#1f293d] rounded-xl px-4 py-3 text-sm text-white focus:border-red-600 focus:outline-none">
