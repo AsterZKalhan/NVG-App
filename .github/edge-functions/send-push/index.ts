@@ -43,15 +43,21 @@ serve(async (req) => {
       })
     }
 
-    console.log(`Diffusion de la notification à ${subscriptions.length} appareil(s)...`)
+    const asked = Array.isArray(record.user_ids) ? record.user_ids.map((id: unknown) => String(id)) : null
+    const targets = asked
+      ? subscriptions.filter((sub) => asked.includes(String(sub.user_id)))
+      : subscriptions
+
+    console.log(`Diffusion de la notification à ${targets.length} appareil(s)...`)
 
     const notificationPayload = JSON.stringify({
       title: title,
       body: body,
-      icon: 'https://app.nvg-tv.com/Logos/favicon.png'
+      icon: 'https://app.nvg-tv.com/Logos/favicon.png',
+      data: { url: typeof record.url === 'string' ? record.url : '' }
     })
 
-    const sendPromises = subscriptions.map(async (sub) => {
+    const sendPromises = targets.map(async (sub) => {
       try {
         if (!sub.subscription) return
         await webpush.sendNotification(sub.subscription, notificationPayload)
@@ -63,7 +69,7 @@ serve(async (req) => {
 
     await Promise.all(sendPromises)
 
-    return new Response(JSON.stringify({ success: true, count: subscriptions.length }), {
+    return new Response(JSON.stringify({ success: true, count: targets.length }), {
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },
     })
 

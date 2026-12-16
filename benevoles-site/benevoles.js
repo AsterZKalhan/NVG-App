@@ -30,6 +30,7 @@ let sheetPhotoRemove = false;
 function flashNotice(element, message, isError) {
   if (!element) return;
   element.textContent = message || '';
+  if (element.id === 'questionNotice') element.classList.toggle('hidden', !message);
   window.clearTimeout(element._noticeTimer);
   if (message && !isError) {
     element._noticeTimer = window.setTimeout(() => {
@@ -120,6 +121,77 @@ const supabaseClient = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
 let currentUser = null;
 let isVolunteer = false;
 let isAdmin = false;
+let liveTimer = 0;
+let liveWatching = false;
+const liveStamp = { questions: '', messages: '', activities: '', adminQuestions: '', inbox: '' };
+
+function fieldBusy(id) {
+  const root = $(id);
+  return !!(root && document.activeElement && root.contains(document.activeElement));
+}
+
+async function refreshLive() {
+  if (!currentUser || document.hidden || refreshLive.running) return;
+  refreshLive.running = true;
+  try {
+    if (isVolunteer) {
+      const { data, error } = await supabaseClient.rpc('nvg_volunteer_my_space');
+      if (!error && data) {
+        const questions = JSON.stringify(data.questions || []);
+        const messages = JSON.stringify(data.messages || []);
+        const activities = JSON.stringify(data.activities || []);
+        setQuestionBadge(Number(data.unanswered || 0));
+        if (questions !== liveStamp.questions && !fieldBusy('myQuestions')) {
+          liveStamp.questions = questions;
+          renderMyQuestions(data.questions || []);
+          rememberQuestions(data.questions || []);
+        }
+        if (messages !== liveStamp.messages && !fieldBusy('myMessages')) {
+          liveStamp.messages = messages;
+          renderMyMessages(data.messages || []);
+        }
+        if (activities !== liveStamp.activities && !fieldBusy('myActivities')) {
+          liveStamp.activities = activities;
+          renderMyActivities(data.activities || []);
+        }
+      }
+    }
+    if (isAdmin && !fieldBusy('questionAdminList') && !fieldBusy('questionForm')) {
+      const { data, error } = await supabaseClient.rpc('nvg_volunteer_admin_questions');
+      if (!error) {
+        const stamp = JSON.stringify(data || []);
+        if (stamp !== liveStamp.adminQuestions) {
+          liveStamp.adminQuestions = stamp;
+          questionRows = data || [];
+          renderQuestionAdmin();
+        }
+      }
+    }
+    if (isAdmin && !fieldBusy('inboxList')) {
+      const { data, error } = await supabaseClient.rpc('nvg_volunteer_admin_messages');
+      if (!error) {
+        const stamp = JSON.stringify(data || []);
+        if (stamp !== liveStamp.inbox) {
+          liveStamp.inbox = stamp;
+          renderInbox(data || []);
+        }
+      }
+    }
+  } finally {
+    refreshLive.running = false;
+  }
+}
+
+function startLiveRefresh() {
+  if (!liveWatching) {
+    liveWatching = true;
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) refreshLive();
+    });
+  }
+  window.clearInterval(liveTimer);
+  liveTimer = window.setInterval(refreshLive, 3000);
+}
 let adminRows = [];
 let justConfirmed = false;
 
@@ -265,6 +337,7 @@ async function loadSession() {
       errorEl.textContent = 'Validation impossible : ' + friendlyAuthError(returnError);
       errorEl.classList.remove('hidden');
     }
+    window.clearInterval(liveTimer);
     return;
   }
   sessionStorage.removeItem(PENDING_EMAIL_KEY);
@@ -312,6 +385,9 @@ async function loadSession() {
   if (isVolunteer || isAdmin) {
     const saved = spaceFromUrl();
     showSpace(saved || (isVolunteer ? 'fiche' : 'planning'), { replace: true });
+    startLiveRefresh();
+    syncQuestionPushButton();
+    if (isVolunteer && 'Notification' in window && Notification.permission === 'granted') enableQuestionPush(true);
   }
   justConfirmed = false;
 }
@@ -684,6 +760,7 @@ function showSpace(name, options = {}) {
     button.classList.toggle('text-white', on);
     button.classList.toggle('border-red-600', on);
   });
+  if (name === 'questions' || name === 'contact' || name === 'messages') refreshLive();
   if (options.remember === false) return;
   const url = new URL(window.location.href);
   url.searchParams.delete('confirmed');
@@ -800,6 +877,70 @@ function renderMyQuestions(list) {
   }).join('');
 }
 
+let seenQuestionIds = null;
+
+function rememberQuestions(list) {
+  const items = list || [];
+  const ids = new Set(items.map((item) => item.id));
+  if (seenQuestionIds) {
+    const fresh = items.filter((item) => item.id && !seenQuestionIds.has(item.id));
+    if (fresh.length) {
+      const notice = $('questionNotice');
+      notice.textContent = fresh.length > 1
+        ? fresh.length + ' nouvelles questions'
+        : 'Nouvelle question : ' + (fresh[0].label || '');
+      notice.classList.remove('hidden');
+    }
+  }
+  seenQuestionIds = ids;
+}
+
+function syncQuestionPushButton() {
+  const button = $('enableQuestionPush');
+  if (!button) return;
+  const available = isVolunteer && 'Notification' in window && Notification.permission !== 'granted';
+  button.classList.toggle('hidden', !available);
+}
+
+function pushKeyBytes(value) {
+  const padding = '='.repeat((4 - value.length % 4) % 4);
+  const base64 = (value + padding).replace(/-/g, '+').replace(/_/g, '/');
+  const raw = window.atob(base64);
+  const bytes = new Uint8Array(raw.length);
+  for (let i = 0; i < raw.length; i += 1) bytes[i] = raw.charCodeAt(i);
+  return bytes;
+}
+
+async function enableQuestionPush(silent) {
+  if (!isVolunteer || !('Notification' in window) || !('serviceWorker' in navigator)) return;
+  const permission = silent ? Notification.permission : await Notification.requestPermission();
+  syncQuestionPushButton();
+  if (permission !== 'granted') {
+    if (!silent) flashNotice($('questionNotice'), 'Notifications bloquées par le navigateur.', true);
+    return;
+  }
+  try {
+    const registration = await navigator.serviceWorker.register('./sw.js');
+    await navigator.serviceWorker.ready;
+    const subscription = (await registration.pushManager.getSubscription()) || await registration.pushManager.subscribe({
+      userVisibleOnly: true,
+      applicationServerKey: pushKeyBytes('BPsir4XP8frRCjKIWrnNcXKEe48Zwe5GnNoSQbJcOwe1QORyaO7Opu8xHjMOHiavPm85OFKXlFBWBqbX-KgttbI')
+    });
+    await supabaseClient.from('nvg_subscriptions').delete()
+      .eq('user_id', currentUser.id)
+      .filter('subscription->>endpoint', 'eq', subscription.endpoint);
+    const { error } = await supabaseClient.from('nvg_subscriptions').insert([{
+      user_id: currentUser.id,
+      subscription
+    }]);
+    if (error) throw error;
+    if (!silent) flashNotice($('questionNotice'), 'Notifications activées sur cet appareil.');
+  } catch (err) {
+    if (!silent) flashNotice($('questionNotice'), err.message || 'Activation impossible.', true);
+  }
+  syncQuestionPushButton();
+}
+
 function setQuestionBadge(count) {
   const badge = $('questionBadge');
   badge.textContent = String(count);
@@ -819,6 +960,10 @@ async function loadVolunteerSpace() {
   renderMyMessages(space.messages || []);
   renderMyQuestions(space.questions || []);
   setQuestionBadge(Number(space.unanswered || 0));
+  seenQuestionIds = new Set((space.questions || []).map((item) => item.id));
+  liveStamp.questions = JSON.stringify(space.questions || []);
+  liveStamp.messages = JSON.stringify(space.messages || []);
+  liveStamp.activities = JSON.stringify(space.activities || []);
 }
 
 function presentOn(volunteer, day, slot) {
@@ -918,6 +1063,7 @@ async function loadInbox() {
     return;
   }
   renderInbox(data || []);
+  liveStamp.inbox = JSON.stringify(data || []);
 }
 
 function fillQuestionUsers(selected) {
@@ -963,6 +1109,7 @@ async function loadQuestionAdmin() {
   }
   questionRows = data || [];
   renderQuestionAdmin();
+  liveStamp.adminQuestions = JSON.stringify(questionRows);
 }
 
 function resetActivityForm() {
@@ -1124,9 +1271,11 @@ $('questionForm').addEventListener('submit', async (event) => {
   const users = [...document.querySelectorAll('[data-question-user]:checked')].map((input) => input.dataset.questionUser);
   const choices = $('questionChoices').value.split(',').map((choice) => choice.trim()).filter(Boolean);
   flashNotice($('questionStatus'), 'Enregistrement…', true);
-  const { error } = await supabaseClient.rpc('nvg_volunteer_question_save', {
+  const creating = !$('questionId').value;
+  const label = $('questionLabel').value.trim();
+  const { data: questionId, error } = await supabaseClient.rpc('nvg_volunteer_question_save', {
     p_id: $('questionId').value || null,
-    p_label: $('questionLabel').value.trim(),
+    p_label: label,
     p_help: $('questionHelp').value.trim(),
     p_kind: $('questionKind').value,
     p_choices: choices,
@@ -1136,6 +1285,21 @@ $('questionForm').addEventListener('submit', async (event) => {
   });
   flashNotice($('questionStatus'), error ? 'Enregistrement impossible : ' + error.message : 'Question enregistrée.', !!error);
   if (!error) {
+    if (creating && questionId) {
+      const { data: ids } = await supabaseClient.rpc('nvg_volunteer_question_recipients', { p_id: questionId });
+      if (ids && ids.length) {
+        await supabaseClient.functions.invoke('send-push', {
+          body: {
+            record: {
+              title: 'Question bénévole',
+              body: label,
+              user_ids: ids,
+              url: SITE_URL + '/?tab=questions'
+            }
+          }
+        });
+      }
+    }
     resetQuestionForm();
     await loadQuestionAdmin();
     if (isVolunteer) await loadVolunteerSpace();
@@ -1143,6 +1307,7 @@ $('questionForm').addEventListener('submit', async (event) => {
 });
 
 $('questionCancel').addEventListener('click', resetQuestionForm);
+$('enableQuestionPush').addEventListener('click', () => enableQuestionPush(false));
 
 $('questionAdminList').addEventListener('click', async (event) => {
   const article = event.target.closest('[data-admin-question]');

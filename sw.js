@@ -78,8 +78,10 @@ self.addEventListener('push', function (event) {
 // Gestion du clic sur la notification pour réouvrir l'app
 self.addEventListener('notificationclick', function (event) {
   event.notification.close();
+  const url = event.notification.data && event.notification.data.url;
   event.waitUntil(
     clients.matchAll({ type: 'window', includeUncontrolled: true }).then(function (list) {
+      if (url) return clients.openWindow(url);
       if (list.length > 0) {
         list[0].focus();
         list[0].postMessage({ tab: 'notifications' });
