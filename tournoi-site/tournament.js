@@ -2799,8 +2799,11 @@ const SEAT_PLAN_LEFT = [0, 1, 2, 3, 4].map((index) => {
   const start = index * 7 + 1;
   return { ...seatPair(start), extra: String(start + 6) };
 });
-const SEAT_PLAN_RIGHT = [36, 42].map((start) => ({ ...seatPair(start), extra: null }));
-const SEAT_CODES = new Set([...Array(47)].map((_, i) => String(i + 1)));
+const SEAT_PLAN_RIGHT = [
+  { ...seatPair(36), extra: '48', extraSide: 'left' },
+  { ...seatPair(42), extra: null, extraSide: 'left' }
+];
+const SEAT_CODES = new Set([...Array(48)].map((_, i) => String(i + 1)));
 
 let seatClaims = [];
 
@@ -2808,7 +2811,7 @@ function seatPlanBlock(t) {
   return `<div id="ficheSeatPlan" class="space-y-3 rounded-xl border border-[#1f293d] bg-[#07090e] p-3">
     <div>
       <h3 class="text-xs font-black uppercase tracking-wider text-white">Plan de salle</h3>
-      <p class="mt-1 text-[11px] leading-relaxed text-gray-400">Chaque case verte fait 5 m, soit une équipe de 5. Au bout de chaque double rangée de gauche, le slot plus court fait 3 m : ce sont les deux tables face à face. Le coin repos et le carré admin ne se réservent pas.</p>
+      <p class="mt-1 text-[11px] leading-relaxed text-gray-400">Chaque case verte fait 5 m, soit une équipe de 5. Les slots plus courts font 3 m : deux tables face à face. Le coin repos et le carré admin font la longueur de trois slots plus ce bloc de 3 m. Ils ne se réservent pas.</p>
     </div>
     <div id="ficheSeatGrid" data-tournament="${t.id}"></div>
   </div>`;
@@ -2849,15 +2852,18 @@ function seatLine(tournamentId, codes) {
 }
 
 function seatDouble(tournamentId, block, keepScale) {
-  const side = block.extra
+  const piece = block.extra
     ? `<div class="min-w-0 self-stretch" style="flex:3 1 0">${seatCell(tournamentId, block.extra, 3)}</div>`
-    : (keepScale ? '<div style="flex:3 1 0"></div>' : '');
+    : ((keepScale || block.extraSide === 'left') ? '<div style="flex:3 1 0"></div>' : '');
+  const before = block.extraSide === 'left' ? piece : '';
+  const after = block.extraSide === 'left' ? '' : piece;
   return `<div class="flex w-full items-stretch gap-px">
-    <div class="flex min-w-0 flex-col" style="flex:${block.extra || keepScale ? '15' : '1'} 1 0;gap:2px">
+    ${before}
+    <div class="flex min-w-0 flex-col" style="flex:15 1 0;gap:2px">
       ${seatLine(tournamentId, block.top)}
       ${seatLine(tournamentId, block.bottom)}
     </div>
-    ${side}
+    ${after}
   </div>`;
 }
 
@@ -2871,14 +2877,14 @@ function paintSeatPlan(tournamentId) {
   const left = SEAT_PLAN_LEFT.map((block, index) => `<div style="grid-column:1;grid-row:${index + 1}">${seatDouble(tournamentId, block, true)}</div>`);
   const rightTop = seatDouble(tournamentId, SEAT_PLAN_RIGHT[0], false);
   const rightBottom = seatDouble(tournamentId, SEAT_PLAN_RIGHT[1], false);
-  grid.innerHTML = `<div class="grid items-stretch" style="grid-template-columns:18fr 3fr 15fr;row-gap:0.7rem">
+  grid.innerHTML = `<div class="grid items-stretch" style="grid-template-columns:18fr 3fr 18fr;row-gap:0.7rem">
     ${left.join('')}
     <div style="grid-column:3;grid-row:1">${seatZone('Coin repos')}</div>
     <div style="grid-column:3;grid-row:2">${rightTop}</div>
     <div style="grid-column:3;grid-row:3">${rightBottom}</div>
     <div style="grid-column:3;grid-row:4 / span 2">${seatZone('Carré admin')}</div>
   </div>
-  <p class="mt-3 text-[10px] text-gray-500">42 slots de 5 m et 5 slots de 3 m · ${seatClaims.length} réservée${seatClaims.length > 1 ? 's' : ''}</p>`;
+  <p class="mt-3 text-[10px] text-gray-500">42 slots de 5 m et 6 slots de 3 m · ${seatClaims.length} réservée${seatClaims.length > 1 ? 's' : ''}</p>`;
 }
 
 async function loadSeatPlan(tournamentId) {
