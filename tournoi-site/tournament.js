@@ -4553,7 +4553,7 @@ async function loadAdmin() {
       .order('created_at', { ascending: false })
       .limit(500),
     supabaseClient.from('nvg_users')
-      .select('id,name,email,verified,first_name,last_name,birth_date,role,rank')
+      .select('id,name,email,verified,first_name,last_name,birth_date,role,rank,account_kind')
       .order('name')
       .limit(1000)
   ]);
@@ -4584,17 +4584,34 @@ function playerRegCount(userId) {
   return adminRegs.filter((r) => r.user_id === userId && r.status !== 'cancelled').length;
 }
 
+let playerGradeTab = 'joueur';
+
 function playerIsAdmin(player) {
   const role = String(player?.role || '').toLowerCase();
   const rank = player?.rank || '';
   return role === 'admin' || rank === 'Grand Jarl' || rank === 'Divinité';
 }
 
+function playerGrade(player) {
+  if (playerIsAdmin(player)) return 'admin';
+  if (player?.rank === 'Bénévole' || player?.account_kind === 'volunteer') return 'benevole';
+  return 'joueur';
+}
+
+function setPlayerGradeTab(tab) {
+  playerGradeTab = tab;
+  renderAdminPlayers();
+}
+
 function renderAdminPlayers() {
   const box = $('adminPlayers');
   if (!box) return;
   const term = ($('adminPlayerSearch')?.value || '').trim().toLowerCase();
+  document.querySelectorAll('.player-tab').forEach((button) => {
+    button.classList.toggle('active', button.dataset.playerTab === playerGradeTab);
+  });
   const list = adminPlayers.filter((p) => {
+    if (playerGrade(p) !== playerGradeTab) return false;
     if (!term) return true;
     const haystack = [p.name, p.email, p.first_name, p.last_name].filter(Boolean).join(' ').toLowerCase();
     return haystack.includes(term);
@@ -4618,13 +4635,13 @@ function renderAdminPlayers() {
             </dl>
           </details>
           <div class="flex shrink-0 items-center gap-2">
-            <span class="rounded border px-1.5 py-0.5 text-[9px] font-black tracking-wide ${playerIsAdmin(p) ? 'border-red-500/40 bg-red-600/15 text-red-300' : 'border-[#1f293d] bg-white/5 text-gray-400'}">${playerIsAdmin(p) ? 'ADMIN' : 'JOUEUR'}</span>
+            <span class="rounded border px-1.5 py-0.5 text-[9px] font-black tracking-wide ${playerGrade(p) === 'admin' ? 'border-red-500/40 bg-red-600/15 text-red-300' : playerGrade(p) === 'benevole' ? 'border-amber-500/40 bg-amber-500/15 text-amber-300' : 'border-[#1f293d] bg-white/5 text-gray-400'}">${playerGrade(p) === 'admin' ? 'ADMIN' : playerGrade(p) === 'benevole' ? 'BÉNÉVOLE' : 'JOUEUR'}</span>
             <span class="text-[10px] text-gray-400">${count} inscription(s)</span>
             <button onclick="editPlayer('${p.id}')" class="rounded-lg border border-[#1f293d] bg-white/5 px-2 py-1 text-[10px] font-bold text-gray-300 transition hover:bg-white/10">✏️ Modifier</button>
           </div>
         </div>`;
     }).join('')
-    : '<p class="text-xs text-gray-500">Aucun joueur trouvé.</p>';
+    : '<p class="text-xs text-gray-500">Aucun compte dans cet onglet.</p>';
 }
 
 function editPlayer(id) {
@@ -4636,7 +4653,7 @@ function editPlayer(id) {
   if ($('playerFirstName')) $('playerFirstName').value = player.first_name || '';
   if ($('playerLastName')) $('playerLastName').value = player.last_name || '';
   if ($('playerBirthDate')) $('playerBirthDate').value = player.birth_date || '';
-  if ($('playerGrade')) $('playerGrade').value = playerIsAdmin(player) ? 'admin' : 'joueur';
+  if ($('playerGrade')) $('playerGrade').value = playerGrade(player);
   const panel = $('adminPlayerEdit');
   if (!panel) return;
   panel.classList.remove('hidden');
@@ -4653,8 +4670,9 @@ async function savePlayer() {
   const name = $('playerName').value.trim();
   if (name.length < 2) { notify('Choisis un pseudo d’au moins 2 caractères.', true); return; }
   const player = adminPlayers.find((p) => p.id === editingPlayerId);
-  const wantAdmin = $('playerGrade')?.value === 'admin';
-  if (player && wantAdmin !== playerIsAdmin(player) && !wantAdmin && editingPlayerId === currentUser?.id) {
+  const grade = $('playerGrade')?.value || 'joueur';
+  const currentGrade = player ? playerGrade(player) : 'joueur';
+  if (player && grade !== 'admin' && currentGrade === 'admin' && editingPlayerId === currentUser?.id) {
     if (!window.confirm('Retirer ton grade ADMIN ? Tu n’auras plus accès à cette page.')) return;
   }
   const patch = {
@@ -4663,10 +4681,13 @@ async function savePlayer() {
     last_name: $('playerLastName').value.trim() || null,
     birth_date: $('playerBirthDate').value || null
   };
-  if (player && wantAdmin !== playerIsAdmin(player)) {
-    if (wantAdmin) {
+  if (player && grade !== currentGrade) {
+    if (grade === 'admin') {
       patch.role = 'admin';
       patch.rank = (player.rank === 'Grand Jarl' || player.rank === 'Divinité') ? player.rank : 'Grand Jarl';
+    } else if (grade === 'benevole') {
+      patch.role = 'Membre';
+      patch.rank = 'Bénévole';
     } else {
       patch.role = 'Membre';
       patch.rank = 'Petit Viking';

@@ -50,6 +50,7 @@
     .admin-nav-btn { border: 1px solid #1f293d; background: rgba(255,255,255,0.03); }
     .admin-nav-btn:hover { background: rgba(255,255,255,0.08); color: #fff; }
     .admin-nav-btn.active { background: #dc2626; border-color: #dc2626; color: #fff; }
+    .player-tab.active { background: #dc2626; border-color: #dc2626; color: #fff; }
     .toast-enter { opacity: 1; transform: translateY(0); }
     /* Dépliants (rounds de poule) : on garde notre propre flèche. */
     summary { list-style: none; }
@@ -366,10 +367,15 @@
         <div class="bg-[#121722] border border-[#1f293d] rounded-2xl p-5 space-y-3">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div class="min-w-0">
-              <h2 class="text-sm font-black text-white">👥 Joueurs</h2>
+              <h2 class="text-sm font-black text-white">👥 Comptes</h2>
               <p class="text-[11px] text-gray-400">Pseudo, identité, inscriptions et grade du compte.</p>
             </div>
             <input id="adminPlayerSearch" oninput="renderAdminPlayers()" placeholder="Rechercher un pseudo, nom ou e-mail" class="w-full sm:w-72 bg-[#07090e] border border-[#1f293d] rounded-xl px-4 py-2 text-xs text-white">
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <button type="button" data-player-tab="joueur" onclick="setPlayerGradeTab('joueur')" class="player-tab rounded-lg px-3 py-2 text-[11px] font-bold uppercase tracking-wider text-gray-300 border border-[#1f293d] bg-white/5">Joueurs</button>
+            <button type="button" data-player-tab="admin" onclick="setPlayerGradeTab('admin')" class="player-tab rounded-lg px-3 py-2 text-[11px] font-bold uppercase tracking-wider text-gray-300 border border-[#1f293d] bg-white/5">Admins</button>
+            <button type="button" data-player-tab="benevole" onclick="setPlayerGradeTab('benevole')" class="player-tab rounded-lg px-3 py-2 text-[11px] font-bold uppercase tracking-wider text-gray-300 border border-[#1f293d] bg-white/5">Bénévoles</button>
           </div>
           <div id="adminPlayers" class="space-y-2"></div>
         </div>
@@ -403,6 +409,7 @@
               <span class="mb-1 block text-[10px] font-black uppercase tracking-wider text-gray-400">Grade</span>
               <select id="playerGrade" class="w-full bg-[#07090e] border border-[#1f293d] rounded-xl px-4 py-2.5 text-xs text-white">
                 <option value="joueur">JOUEUR</option>
+                <option value="benevole">BÉNÉVOLE</option>
                 <option value="admin">ADMIN</option>
               </select>
             </label>

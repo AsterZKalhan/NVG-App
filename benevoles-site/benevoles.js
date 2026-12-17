@@ -367,7 +367,7 @@ async function loadSession() {
   show('account', true);
   show('guestSection', false);
   $('accountName').textContent = personLabel(profile);
-  $('accountRank').textContent = isAdmin ? 'Organisation' : (isVolunteer ? 'Petit Viking Bénévole' : (profile?.rank || ''));
+  $('accountRank').textContent = isAdmin ? 'Organisation' : (isVolunteer ? 'Bénévole' : (profile?.rank || ''));
 
   show('wrongAccount', !isVolunteer && !isAdmin);
   show('spaceNav', isVolunteer || isAdmin);

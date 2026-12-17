@@ -254,7 +254,8 @@ const ADMIN_RANK_ORDER = {
   'Grand Jarl': 1,
   'Jarl': 1,
   'Viking': 2,
-  'Petit Viking': 3
+  'Bénévole': 3,
+  'Petit Viking': 4
 };
 
 function setAdminUserSort(value) {
@@ -324,6 +325,7 @@ async function loadUsers() {
           <div class="space-y-1">
             <label class="block text-[10px] text-gray-400 uppercase font-bold">Rang</label>
             <select onchange="updateUserRankAndRole('${user.id}', this.value)" class="w-full bg-[#07090e] border border-[#1f293d] rounded-lg px-2 py-1.5 text-xs text-white focus:border-red-600 focus:outline-none">
+              <option value="Bénévole" ${user.rank === 'Bénévole' ? 'selected' : ''}>Bénévole</option>
               <option value="Petit Viking" ${user.rank === 'Petit Viking' ? 'selected' : ''}>Petit Viking (Membre)</option>
               <option value="Viking" ${user.rank === 'Viking' ? 'selected' : ''}>Viking (Staff)</option>
               <option value="Grand Jarl" ${user.rank === 'Grand Jarl' || user.rank === 'Jarl' ? 'selected' : ''}>Grand Jarl (Admin)</option>
@@ -348,6 +350,7 @@ async function loadUsers() {
 }
 
 const ADMIN_RANK_LABELS = {
+  'Bénévole': 'Bénévole',
   'Petit Viking': 'Petit Viking',
   'Viking': 'Viking',
   'Grand Jarl': 'Grand Jarl',
@@ -362,6 +365,7 @@ function adminRankShortLabel(rank) {
 function adminRankBadgeClass(rank) {
   if (rank === 'Divinité' || rank === 'Grand Jarl' || rank === 'Jarl') return 'border-amber-500/30 text-amber-400 bg-amber-500/10';
   if (rank === 'Viking') return 'border-red-500/30 text-red-400 bg-red-500/10';
+  if (rank === 'Bénévole') return 'border-amber-500/30 text-amber-300 bg-amber-500/10';
   return 'border-[#1f293d] text-gray-300 bg-white/5';
 }
 

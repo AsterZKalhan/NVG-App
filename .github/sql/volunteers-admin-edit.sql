@@ -74,7 +74,9 @@ begin
   delete from public.nvg_volunteers where user_id = p_user_id;
 
   update public.nvg_users
-     set account_kind = 'member'
+     set account_kind = 'member',
+         rank = case when rank = 'Bénévole' then 'Petit Viking' else rank end,
+         role = case when rank = 'Bénévole' then 'Membre' else role end
    where id = p_user_id
      and account_kind = 'volunteer';
 
