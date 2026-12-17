@@ -897,6 +897,18 @@ function hasPrizes(t) {
   return Boolean(t.prize_first || t.prize_second || t.prize_third || t.prize);
 }
 
+function cardPrizes(t) {
+  const rows = [
+    { label: '1er', value: t.prize_first || t.prize, tone: 'text-amber-300' },
+    { label: '2e', value: t.prize_second, tone: 'text-slate-200' },
+    { label: '3e', value: t.prize_third, tone: 'text-orange-300' }
+  ].filter((row) => row.value);
+  if (!rows.length) return '';
+  return `<div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px]">
+    ${rows.map((row) => `<span class="inline-flex items-center gap-1 text-gray-300"><span class="${row.tone}">${trophyIcon('h-3.5 w-3.5')}</span><span class="font-bold ${row.tone}">${row.label}</span> ${escapeHtml(row.value)}</span>`).join('')}
+  </div>`;
+}
+
 function trophyIcon(cls = 'h-4 w-4') {
   return `<svg viewBox="0 0 24 24" fill="currentColor" class="${cls}" aria-hidden="true"><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/><path d="M4 3h2v4H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1Zm16 0h-2v4h2a1 1 0 0 0 1-1V4a1 1 0 0 0-1-1Z" opacity=".65"/><path d="M11 14h2v3h3.2a.8.8 0 0 1 .8.8V21H7v-3.2a.8.8 0 0 1 .8-.8H11v-3Z"/></svg>`;
 }
@@ -4003,7 +4015,7 @@ function tournamentCard(t) {
           <span class="rounded border px-2 py-1 text-[10px] font-bold ${Number(t.entry_fee_cents) > 0 ? 'border-amber-500/40 bg-amber-500/10 text-amber-300' : 'border-[#2a3750] text-gray-400'}">${escapeHtml(feeLabel(t))}</span>
         </div>
         ${t.description ? `<p class="text-xs text-gray-400 line-clamp-2">${escapeHtml(t.description)}</p>` : ''}
-        ${hasPrizes(t) ? `<p class="flex items-center gap-1.5 text-[11px] text-gray-300"><span class="text-amber-400">${trophyIcon('h-3.5 w-3.5')}</span>${escapeHtml(t.prize_first || t.prize)}</p>` : ''}
+        ${cardPrizes(t)}
         <div class="mt-auto flex flex-wrap items-center gap-2 border-t border-[#1f293d] pt-3">
           ${currentUser && (already || myTeam || myParticipations.some((p) => p.tournament_id === t.id))
             ? `<button onclick="openManage('${t.id}')" class="px-4 py-2 bg-amber-500 hover:bg-amber-400 text-black font-black text-xs rounded-lg transition">⚙️ Gérer ma participation</button>`
