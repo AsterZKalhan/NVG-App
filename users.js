@@ -248,6 +248,7 @@ function handleAvatarUpload(input) {
 
 // --- ADMINISTRATION DES UTILISATEURS (ONGLET ADMIN) ---
 let adminUsersSort = 'rank';
+let adminUsersTab = 'membres';
 
 const ADMIN_RANK_ORDER = {
   'Divinité': 0,
@@ -261,6 +262,11 @@ const ADMIN_RANK_ORDER = {
 
 function setAdminUserSort(value) {
   adminUsersSort = value === 'name' ? 'name' : 'rank';
+  loadUsers();
+}
+
+function setAdminUsersTab(tab) {
+  adminUsersTab = tab === 'gamer' ? 'gamer' : 'membres';
   loadUsers();
 }
 
@@ -290,15 +296,28 @@ async function loadUsers() {
   }
 
   window.adminUsersCache = users || [];
+  document.querySelectorAll('.admin-users-tab').forEach((button) => {
+    const on = button.dataset.adminUsersTab === adminUsersTab;
+    button.classList.toggle('bg-red-600', on);
+    button.classList.toggle('border-red-600', on);
+    button.classList.toggle('text-white', on);
+    button.classList.toggle('bg-white/5', !on);
+    button.classList.toggle('text-gray-300', !on);
+  });
   const tbody = document.getElementById('adminUsersTable');
   if (!tbody) return;
 
-  if (!users || users.length === 0) {
-    tbody.innerHTML = `<div class="p-4 text-center text-xs text-gray-400">Aucun utilisateur trouvé.</div>`;
+  const visible = (users || []).filter((user) => {
+    const gamer = (user.rank || '') === 'Viking Gamer';
+    return adminUsersTab === 'gamer' ? gamer : !gamer;
+  });
+
+  if (!visible.length) {
+    tbody.innerHTML = `<div class="p-4 text-center text-xs text-gray-400">${adminUsersTab === 'gamer' ? 'Aucun Viking Gamer.' : 'Aucun membre trouvé.'}</div>`;
     return;
   }
 
-  tbody.innerHTML = users.map(user => {
+  tbody.innerHTML = visible.map(user => {
     const rank = user.rank || 'Petit Viking';
     const twitch = user.twitch_channel
       ? `<div class="flex items-center gap-2 min-w-0"><img data-twitch-avatar="${escapeHtmlSafe(user.twitch_channel)}" alt="" class="w-7 h-7 rounded-lg bg-[#07090e] border border-[#1f293d] object-cover shrink-0"><span class="font-bold text-white truncate">${escapeHtmlSafe(user.twitch_channel)}</span></div>`
