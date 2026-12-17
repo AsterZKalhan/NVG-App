@@ -3106,7 +3106,7 @@ function rosterCard(t, r) {
       </div>
     </div>
     <div class="flex flex-wrap gap-1.5 pl-[4.75rem]">${members.map((m) => `<span class="rounded border px-2 py-0.5 text-[10px] ${m.paid ? 'border-emerald-500/40 bg-emerald-500/10 font-bold text-emerald-400' : 'border-[#1f293d] text-gray-300'}">${escapeHtml(m.pseudo || 'Joueur')}</span>`).join('')}</div>
-    <p class="pl-[4.75rem] text-[10px] text-gray-500">${Number(r.paid_members) || 0} / ${Number(r.members_count) || 0} joueur(s) ont réglé leur billet</p>
+    ${isAdmin ? `<p class="pl-[4.75rem] text-[10px] text-gray-500">${Number(r.paid_members) || 0} / ${Number(r.members_count) || 0} joueur(s) ont réglé leur billet</p>` : ''}
   </div>`;
 }
 
