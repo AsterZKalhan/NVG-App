@@ -4601,7 +4601,9 @@ function playerGrade(player) {
 
 function playerListTab(player) {
   const grade = playerGrade(player);
-  return grade === 'admin' || grade === 'benevole' ? grade : 'joueur';
+  if (grade === 'gamer') return 'joueur';
+  if (grade === 'joueur') return 'petit';
+  return grade;
 }
 
 function playerGradeLabel(player) {
@@ -4712,7 +4714,9 @@ async function savePlayer() {
   }
   const { error } = await supabaseClient.from('nvg_users').update(patch).eq('id', editingPlayerId);
   if (error) { notify('Erreur : ' + error.message, true); return; }
-  notify('Joueur mis à jour.');
+  const { error: syncError } = await supabaseClient.rpc('nvg_sync_volunteer_grade', { p_user_id: editingPlayerId });
+  if (syncError) notify('Grade enregistré, fiche bénévole non mise à jour : ' + syncError.message, true);
+  else notify('Joueur mis à jour.');
   closePlayerEdit();
   await loadAdmin();
   openAdminPane('players', { push: false });

@@ -524,17 +524,23 @@ async function updateUserRankAndRole(userId, newRank) {
 
   if (error) {
     alert("Erreur lors de la mise à jour : " + error.message);
-  } else {
-    if (currentUser && currentUser.id === userId) {
-      window.location.reload();
-      return;
-    }
-    // Recharge la liste pour respecter le tri par rôle, en laissant le panneau ouvert.
-    const panel = document.getElementById('adminUserDetails-' + userId);
-    const wasOpen = panel && !panel.classList.contains('hidden');
-    await loadUsers();
-    if (wasOpen) toggleAdminUserDetails(userId);
+    return;
   }
+
+  const { error: syncError } = await supabaseClient.rpc('nvg_sync_volunteer_grade', { p_user_id: userId });
+  if (syncError) {
+    alert("Le grade est enregistré, mais la fiche bénévole n’a pas suivi : " + syncError.message);
+  }
+
+  if (currentUser && currentUser.id === userId) {
+    window.location.reload();
+    return;
+  }
+  // Recharge la liste pour respecter le tri par rôle, en laissant le panneau ouvert.
+  const panel = document.getElementById('adminUserDetails-' + userId);
+  const wasOpen = panel && !panel.classList.contains('hidden');
+  await loadUsers();
+  if (wasOpen) toggleAdminUserDetails(userId);
 }
 
 async function toggleUserVerification(userId, currentStatus) {
