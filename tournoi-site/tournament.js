@@ -4553,7 +4553,7 @@ async function loadAdmin() {
       .order('created_at', { ascending: false })
       .limit(500),
     supabaseClient.from('nvg_users')
-      .select('id,name,email,verified,first_name,last_name,birth_date')
+      .select('id,name,email,verified,first_name,last_name,birth_date,role,rank')
       .order('name')
       .limit(1000)
   ]);
@@ -4584,6 +4584,12 @@ function playerRegCount(userId) {
   return adminRegs.filter((r) => r.user_id === userId && r.status !== 'cancelled').length;
 }
 
+function playerIsAdmin(player) {
+  const role = String(player?.role || '').toLowerCase();
+  const rank = player?.rank || '';
+  return role === 'admin' || rank === 'Grand Jarl' || rank === 'Divinité';
+}
+
 function renderAdminPlayers() {
   const box = $('adminPlayers');
   if (!box) return;
@@ -4612,6 +4618,7 @@ function renderAdminPlayers() {
             </dl>
           </details>
           <div class="flex shrink-0 items-center gap-2">
+            <span class="rounded border px-1.5 py-0.5 text-[9px] font-black tracking-wide ${playerIsAdmin(p) ? 'border-red-500/40 bg-red-600/15 text-red-300' : 'border-[#1f293d] bg-white/5 text-gray-400'}">${playerIsAdmin(p) ? 'ADMIN' : 'JOUEUR'}</span>
             <span class="text-[10px] text-gray-400">${count} inscription(s)</span>
             <button onclick="editPlayer('${p.id}')" class="rounded-lg border border-[#1f293d] bg-white/5 px-2 py-1 text-[10px] font-bold text-gray-300 transition hover:bg-white/10">✏️ Modifier</button>
           </div>
