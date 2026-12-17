@@ -28,3 +28,20 @@ from (
 ) picked
 where g.id = picked.game_id
   and picked.tournament_id is not null;
+
+-- Case du visuel : 1 à 3 pour un 5v5, 4 à 6 pour un 2v2, 7 à 9 pour un 1v1.
+alter table public.nvg_tournament_games
+  add column if not exists board_slot smallint;
+
+do $$
+begin
+  if not exists (select 1 from pg_constraint where conname = 'nvg_tournament_games_board_slot_chk') then
+    alter table public.nvg_tournament_games
+      add constraint nvg_tournament_games_board_slot_chk
+      check (board_slot is null or board_slot between 1 and 9);
+  end if;
+end $$;
+
+create unique index if not exists nvg_tournament_games_board_slot_idx
+  on public.nvg_tournament_games (tournament_id, board_slot)
+  where tournament_id is not null and board_slot is not null;

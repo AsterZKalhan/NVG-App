@@ -5263,22 +5263,84 @@ function gameModeBadge(game) {
   return ['Confrontation', 'border-amber-500/30 bg-amber-500/10 text-amber-300'];
 }
 
+function gameSlotChoices(game) {
+  const size = Number(game?.team_size) || 0;
+  if (size === 5) return [1, 2, 3];
+  if (size === 2) return [4, 5, 6];
+  if (size === 1) return [7, 8, 9];
+  return [];
+}
+
+function gameBoardSlot(list, slot) {
+  return list.find((game) => Number(game.board_slot) === slot) || null;
+}
+
 function gameShowcase(list) {
-  if (!list.length) return '<p class="text-xs text-gray-500">Aucun jeu pour ce tournoi.</p>';
-  return `<div class="space-y-2">${list.map((g) => {
-    const size = gameSizeLabel(g);
-    const [mode, modeClass] = gameModeBadge(g);
-    return `<div class="flex items-center gap-3 rounded-xl border border-[#1f293d] bg-[#07090e] px-3 py-2.5">
-      <span class="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-white/10 bg-white/5">
-        ${safeUrl(g.logo_url)
-          ? `<img src="${safeUrl(g.logo_url)}" alt="" class="h-full w-full object-contain p-1" onerror="this.remove()">`
-          : `<span class="text-[10px] font-black text-gray-400">${escapeHtml((g.name || '?').slice(0, 2).toUpperCase())}</span>`}
-      </span>
-      <span class="min-w-0 flex-1 truncate text-sm font-black text-white">${escapeHtml(g.name)}</span>
-      ${size ? `<span class="shrink-0 rounded border border-sky-500/30 bg-sky-500/10 px-2 py-0.5 text-[10px] font-bold text-sky-300">${size}</span>` : ''}
-      <span class="shrink-0 rounded border px-2 py-0.5 text-[10px] font-bold ${modeClass}">${mode}</span>
+  const rows = [
+    { label: '5v5', slots: [1, 2, 3] },
+    { label: '2v2', slots: [4, 5, 6] },
+    { label: '1v1', slots: [7, 8, 9] }
+  ];
+  const card = (slot) => {
+    const game = gameBoardSlot(list, slot);
+    const logo = safeUrl(game?.logo_url);
+    return `<div class="min-w-0">
+      <div class="relative">
+        <div class="flex aspect-[312/277] items-center justify-center overflow-hidden bg-gradient-to-b from-[#192331] to-[#0e1520]" style="clip-path:polygon(18px 0,100% 0,100% calc(100% - 18px),calc(100% - 18px) 100%,0 100%,0 18px)">
+          ${logo
+            ? `<img src="${logo}" alt="" class="max-h-[86%] max-w-[86%] object-contain" onerror="this.remove()">`
+            : ''}
+        </div>
+        <svg class="pointer-events-none absolute inset-0 h-full w-full" viewBox="0 0 312 277" fill="none" aria-hidden="true">
+          <path d="M18 0 H312 V259 L294 277 H0 V18 Z" stroke="#465367" stroke-width="2"></path>
+          <path d="M0 39 V18 L18 0 H48 M264 277 H294 L312 259 V238" stroke="#ff352e" stroke-width="4"></path>
+        </svg>
+      </div>
+      <p class="mt-1 truncate text-center text-[10px] font-bold uppercase tracking-wide text-[#fffaf3]">${game ? escapeHtml(game.name) : ''}</p>
     </div>`;
-  }).join('')}</div>`;
+  };
+  return `<div class="mx-auto max-w-3xl rounded-2xl bg-[#080c14] px-3 py-5 sm:px-5">
+    <h3 class="text-center text-3xl font-black uppercase tracking-[0.14em] text-[#fffaf3] sm:text-5xl" style="font-family:'Dendritic Voltage',sans-serif">LES JEUX</h3>
+    ${rows.map((row) => `<div class="mt-6">
+      <div class="flex items-center gap-3">
+        <span class="h-0.5 flex-1 bg-[#9f3934]"></span>
+        <span class="text-xl font-black tracking-wide text-[#fffaf3] sm:text-3xl" style="font-family:'Dendritic Voltage',sans-serif">${row.label}</span>
+        <span class="h-0.5 flex-1 bg-[#9f3934]"></span>
+      </div>
+      <div class="mt-3 grid grid-cols-3 gap-2 sm:gap-3">${row.slots.map(card).join('')}</div>
+    </div>`).join('')}
+  </div>`;
+}
+
+async function assignGameSlot(gameId, raw) {
+  const game = gameById(gameId);
+  if (!game) return;
+  const slot = raw ? Number(raw) : null;
+  const previous = Number(game.board_slot) || null;
+  if (slot === previous) return;
+  const scopeId = game.tournament_id || gameTournamentId;
+  const rival = slot
+    ? games.find((item) => item.id !== game.id && Number(item.board_slot) === slot && (item.tournament_id === scopeId || !item.tournament_id))
+    : null;
+  const clear = (id) => supabaseClient.from('nvg_tournament_games').update({ board_slot: null }).eq('id', id);
+  const place = (id, value) => supabaseClient.from('nvg_tournament_games').update({ board_slot: value, tournament_id: scopeId }).eq('id', id);
+  try {
+    if (rival) {
+      const cleared = await Promise.all([clear(game.id), clear(rival.id)]);
+      if (cleared.some((res) => res.error)) throw new Error(cleared.find((res) => res.error).error.message);
+      const placed = await Promise.all([place(game.id, slot), place(rival.id, previous)]);
+      if (placed.some((res) => res.error)) throw new Error(placed.find((res) => res.error).error.message);
+      notify(previous ? 'Cases échangées.' : 'Case mise à jour.');
+    } else {
+      const { error } = await place(game.id, slot);
+      if (error) throw new Error(error.message);
+      notify(slot ? 'Case enregistrée.' : 'Case retirée.');
+    }
+    await loadPublic();
+  } catch (err) {
+    notify('Erreur : ' + (err.message || err), true);
+    renderAdminGames();
+  }
 }
 
 function renderTournamentGamesView() {
@@ -5293,6 +5355,8 @@ function renderAdminGames() {
   const box = $('adminGames');
   renderGameTournamentSelect();
   renderTournamentGamesView();
+  const board = $('adminGameBoard');
+  if (board) board.innerHTML = gameShowcase(gamesForTournament(tournamentById(gameTournamentId)));
   if (!box) return;
   const list = gamesManagedFor(gameTournamentId);
   box.innerHTML = list.length
@@ -5314,6 +5378,7 @@ function renderAdminGames() {
         </div>
         <div class="flex shrink-0 items-center gap-1">
           ${safeUrl(g.banner_url) ? '<span class="text-[9px] text-emerald-400" title="Bannière enregistrée">bannière</span>' : ''}
+          ${gameSlotChoices(g).length ? `<select onchange="assignGameSlot('${g.id}', this.value)" class="rounded border border-[#1f293d] bg-[#07090e] px-1.5 py-1 text-[10px] font-bold text-white" title="Case sur le visuel">${['<option value="">Case</option>', ...gameSlotChoices(g).map((n) => `<option value="${n}" ${Number(g.board_slot) === n ? 'selected' : ''}>${n}</option>`)].join('')}</select>` : ''}
           <button onclick="editGame('${g.id}')" class="rounded border border-[#1f293d] bg-white/5 px-2 py-1 text-[10px] font-bold text-gray-300 transition hover:bg-white/10">✏️</button>
           <button onclick="deleteTournamentGame('${g.id}')" class="rounded border border-red-600/40 bg-red-600/20 px-2 py-1 text-[10px] font-bold text-red-400 transition hover:bg-red-600 hover:text-white">Supprimer</button>
         </div>
