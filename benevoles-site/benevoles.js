@@ -1565,11 +1565,12 @@ function decorateCampaignDays(days) {
 function renderCalendar() {
   const list = $('calendarList');
   if (!list) return;
-  if (!calendarRows.length) {
+  const visible = calendarRows.filter((row) => row.published !== false);
+  if (!visible.length) {
     list.innerHTML = '<p class="text-xs text-gray-500">Aucun tournoi à venir pour le moment.</p>';
     return;
   }
-  list.innerHTML = calendarRows.map((row) => {
+  list.innerHTML = visible.map((row) => {
     const open = Array.isArray(row.days) && row.days.length > 0;
     const status = row.application_status === 'accepted'
       ? 'Bénévole confirmé'
@@ -1608,9 +1609,11 @@ async function loadCalendar() {
 function fillCampaignForm() {
   const select = $('campaignTournament');
   const current = select.value;
-  select.innerHTML = '<option value="">Choisir un tournoi</option>' + calendarRows.map((row) => (
-    `<option value="${escapeHtml(row.id)}">${escapeHtml(row.name)} · ${escapeHtml(frWhen(row.starts_at))}</option>`
-  )).join('');
+  select.innerHTML = '<option value="">Choisir un tournoi</option>' + calendarRows.map((row) => {
+    const when = row.starts_at ? frWhen(row.starts_at) : 'sans date';
+    const draft = row.published === false ? ' · brouillon' : '';
+    return `<option value="${escapeHtml(row.id)}">${escapeHtml(row.name)} · ${escapeHtml(when)}${draft}</option>`;
+  }).join('');
   if ([...select.options].some((option) => option.value === current)) select.value = current;
   syncCampaignFields();
 }
