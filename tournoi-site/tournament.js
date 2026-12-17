@@ -3075,7 +3075,7 @@ async function draftRosterRows(tournamentId) {
   const teamIds = regs.map((row) => row.team_id).filter(Boolean);
   const [members, players] = await Promise.all([
     teamIds.length
-      ? supabaseClient.from('nvg_tournament_team_members').select('team_id,nvg_users(name)').in('team_id', teamIds)
+      ? supabaseClient.from('nvg_tournament_team_members').select('team_id,user_id,nvg_users(name)').in('team_id', teamIds)
       : Promise.resolve({ data: [] }),
     supabaseClient.from('nvg_tournament_players').select('user_id,payment_status').eq('tournament_id', tournamentId)
   ]);
