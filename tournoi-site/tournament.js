@@ -2826,38 +2826,51 @@ function seatCell(tournamentId, code, meters = 5) {
   const claim = seatClaimFor(code);
   const team = claim?.nvg_tournament_teams;
   const label = team?.name ? (team.tag ? `${team.name} [${team.tag}]` : team.name) : '';
-  const size = meters === 3 ? 'h-full min-h-[4.6rem]' : 'min-h-[2.1rem]';
+  const shape = meters === 3 ? 'h-full' : 'w-full';
+  const ratio = meters === 3 ? '' : ' style="aspect-ratio:5/1.15"';
   if (claim) {
     const logo = safeUrl(team?.logo_url) || './Logos/no-logo.jpeg';
-    return `<div class="flex ${size} w-full items-center gap-1.5 rounded-lg border border-[#2a3750] bg-[#0b0f17] px-1.5 py-1" title="${escapeHtml(label)}">
-      <img src="${logo}" alt="" class="h-7 w-7 shrink-0 rounded object-cover">
-      <span class="min-w-0 text-left">
-        <span class="block text-[8px] font-black uppercase tracking-wider text-gray-500">${escapeHtml(seatTitle(code))}</span>
+    return `<div class="flex ${shape} items-center gap-1 overflow-hidden rounded-sm border border-[#2a3750] bg-[#0b0f17] px-1" title="${escapeHtml(label)}"${ratio}>
+      <img src="${logo}" alt="" class="h-4 w-4 shrink-0 rounded-sm object-cover">
+      <span class="min-w-0 text-left leading-none">
+        <span class="block truncate text-[8px] font-black uppercase tracking-wider text-gray-500">${escapeHtml(seatTitle(code))}</span>
         <span class="block truncate text-[10px] font-bold text-white">${escapeHtml(label || 'Équipe')}</span>
       </span>
     </div>`;
   }
-  return `<button type="button" onclick="claimSeat('${tournamentId}','${code}')" class="flex ${size} w-full flex-col items-center justify-center rounded-lg border border-emerald-500/50 bg-emerald-500/15 px-1 py-1 text-center transition hover:bg-emerald-500/25">
-    <span class="text-[8px] font-black uppercase tracking-wider text-emerald-200/80">${escapeHtml(seatTitle(code))}</span>
-    <span class="text-[10px] font-bold text-emerald-300">Disponible</span>
-    ${meters === 3 ? '<span class="text-[8px] font-bold text-emerald-200/70">3 m</span>' : ''}
+  return `<button type="button" onclick="claimSeat('${tournamentId}','${code}')" class="flex ${shape} flex-col items-center justify-center overflow-hidden rounded-sm border border-emerald-500/60 bg-emerald-400 px-0.5 text-center leading-none text-emerald-950 transition hover:bg-emerald-300"${ratio}>
+    <span class="text-[8px] font-black uppercase tracking-wider">${escapeHtml(seatTitle(code))}</span>
+    <span class="text-[10px] font-bold">Disponible</span>
   </button>`;
 }
 
 function seatLine(tournamentId, codes) {
-  return `<div class="flex gap-1">${codes.map((code) => `<div class="min-w-0" style="flex:5 1 0">${seatCell(tournamentId, code, 5)}</div>`).join('')}</div>`;
+  return `<div class="flex gap-px">${codes.map((code) => `<div class="min-w-0" style="flex:5 1 0">${seatCell(tournamentId, code, 5)}</div>`).join('')}</div>`;
+}
+
+function seatScaleLines() {
+  const line = `<div class="flex gap-px">${[0, 1, 2].map(() => '<div class="min-w-0" style="flex:5 1 0"><div class="w-full" style="aspect-ratio:5/1.15"></div></div>').join('')}</div>`;
+  return `<div class="flex flex-col" style="gap:2px;flex:15 1 0">${line}${line}</div>`;
 }
 
 function seatDouble(tournamentId, block, keepScale) {
   const side = block.extra
     ? `<div class="min-w-0 self-stretch" style="flex:3 1 0">${seatCell(tournamentId, block.extra, 3)}</div>`
     : (keepScale ? '<div style="flex:3 1 0"></div>' : '');
-  return `<div class="flex items-stretch gap-1">
-    <div class="flex min-w-0 flex-col gap-1" style="flex:15 1 0">
+  return `<div class="flex items-stretch gap-px">
+    <div class="flex min-w-0 flex-col" style="flex:15 1 0;gap:2px">
       ${seatLine(tournamentId, block.top)}
       ${seatLine(tournamentId, block.bottom)}
     </div>
     ${side}
+  </div>`;
+}
+
+function seatZone(label, spans) {
+  const blocks = Array.from({ length: spans }, () => `<div class="flex">${seatScaleLines()}${spans === 1 ? '<div style="flex:3 1 0"></div>' : ''}</div>`).join('');
+  return `<div class="relative">
+    <div class="flex flex-col" style="gap:1.35rem">${blocks}</div>
+    <div class="absolute inset-0 flex items-center justify-center rounded-sm border border-[#1f293d] bg-black px-2 text-center text-[10px] font-black uppercase tracking-wider text-gray-300">${label}</div>
   </div>`;
 }
 
@@ -2866,15 +2879,16 @@ function paintSeatPlan(tournamentId) {
   if (!grid || grid.dataset.tournament !== tournamentId) return;
   const left = SEAT_PLAN_LEFT.map((block) => seatDouble(tournamentId, block, true)).join('');
   const right = SEAT_PLAN_RIGHT.map((block) => seatDouble(tournamentId, block, false)).join('');
-  grid.innerHTML = `<div class="flex items-start gap-3">
-    <div class="min-w-0 space-y-3" style="flex:18 1 0">${left}</div>
-    <div class="flex min-w-0 flex-col gap-3" style="flex:15 1 0">
-      <div class="rounded-lg border border-[#1f293d] bg-black px-3 py-3 text-center text-[10px] font-black uppercase tracking-wider text-gray-300">Coin repos</div>
+  grid.innerHTML = `<div class="flex items-start">
+    <div class="flex min-w-0 flex-col" style="flex:18 1 0;gap:1.35rem">${left}</div>
+    <div style="flex:3 1 0"></div>
+    <div class="flex min-w-0 flex-col" style="flex:15 1 0;gap:1.35rem">
+      ${seatZone('Coin repos', 1)}
       ${right}
-      <div class="flex min-h-[6.5rem] flex-1 items-center justify-center rounded-lg border border-[#1f293d] bg-black px-3 py-4 text-center text-[10px] font-black uppercase tracking-wider text-gray-300">Carré admin</div>
+      ${seatZone('Carré admin', 2)}
     </div>
   </div>
-  <p class="text-[10px] text-gray-500">42 slots de 5 m et 2 slots de 3 m · ${seatClaims.length} réservée${seatClaims.length > 1 ? 's' : ''}</p>`;
+  <p class="mt-3 text-[10px] text-gray-500">42 slots de 5 m et 2 slots de 3 m · ${seatClaims.length} réservée${seatClaims.length > 1 ? 's' : ''}</p>`;
 }
 
 async function loadSeatPlan(tournamentId) {
