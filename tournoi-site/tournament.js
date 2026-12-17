@@ -2926,6 +2926,13 @@ function seatBox(code, text, tone, meters, logoUrl, free) {
       <span class="mt-0.5 text-[8px] font-bold uppercase leading-none opacity-80">${text}</span>
     </div>`;
   }
+  if (meters === 3) {
+    return `<div class="relative flex h-full w-full min-w-0 flex-col items-center justify-center gap-0.5 overflow-hidden rounded-sm border px-0.5 py-1 ${tone}">
+      ${logo}
+      <span class="w-full min-w-0 text-center text-[9px] font-bold leading-tight" style="display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden">${text}</span>
+      <span class="pointer-events-none absolute bottom-0.5 right-0.5 text-[7px] font-black uppercase leading-none opacity-80">SLOT ${escapeHtml(code)}</span>
+    </div>`;
+  }
   return `<div class="relative flex h-full min-h-[2.4rem] w-full min-w-0 flex-row flex-nowrap items-center justify-center gap-1 overflow-hidden rounded-sm border px-1 py-1 ${tone}">
     ${logo}
     <span class="min-w-0 text-left text-[9px] font-bold leading-tight" style="display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden">${text}</span>
