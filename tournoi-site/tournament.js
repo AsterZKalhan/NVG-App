@@ -2916,10 +2916,16 @@ function seatTeamLabel(team) {
   return team.tag ? `${team.name} [${team.tag}]` : team.name;
 }
 
-function seatBox(code, text, tone, meters) {
+function seatBox(code, text, tone, meters, logoUrl) {
   const ratio = meters === 3 ? '' : ' style="aspect-ratio:5/1.15"';
+  const logo = logoUrl
+    ? `<img src="${safeUrl(logoUrl) || './Logos/no-logo.jpeg'}" alt="" onerror="this.onerror=null;this.src='./Logos/no-logo.jpeg'" class="h-5 w-5 shrink-0 rounded-sm object-cover">`
+    : '';
   return `<div class="relative flex h-full w-full min-w-0 items-center justify-center overflow-hidden rounded-sm border px-1 py-1 ${tone}"${ratio}>
-    <span class="block w-full px-2 text-center text-[9px] font-bold leading-tight" style="display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden">${text}</span>
+    <span class="flex min-w-0 items-center justify-center gap-1 px-2 pb-2">
+      ${logo}
+      <span class="min-w-0 text-center text-[9px] font-bold leading-tight" style="display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden">${text}</span>
+    </span>
     <span class="pointer-events-none absolute bottom-0.5 right-1 text-[7px] font-black uppercase leading-none opacity-80">SLOT ${escapeHtml(code)}</span>
   </div>`;
 }
@@ -2927,12 +2933,13 @@ function seatBox(code, text, tone, meters) {
 function seatCell(tournamentId, code, meters = 5, mode = 'claim') {
   const claim = seatClaimFor(code);
   if (claim) {
-    return seatBox(code, escapeHtml(seatTeamLabel(claim.nvg_tournament_teams)), 'border-[#2a3750] bg-[#0b0f17] text-white', meters);
+    const team = claim.nvg_tournament_teams;
+    return seatBox(code, escapeHtml(seatTeamLabel(team)), 'border-[#2a3750] bg-[#0b0f17] text-white', meters, team?.logo_url || './Logos/no-logo.jpeg');
   }
   const mine = mySeatTeam(tournamentId);
   const chosen = mode === 'pick' && pendingSeatCode === code;
   if (chosen) {
-    const face = seatBox(code, escapeHtml(seatTeamLabel(mine)), 'border-amber-400 bg-amber-500/20 text-amber-100 ring-2 ring-amber-400', meters);
+    const face = seatBox(code, escapeHtml(seatTeamLabel(mine)), 'border-amber-400 bg-amber-500/20 text-amber-100 ring-2 ring-amber-400', meters, mine?.logo_url || './Logos/no-logo.jpeg');
     return `<button type="button" onclick="selectManageSeat('${tournamentId}','${code}')" class="block h-full w-full min-w-0 p-0 text-left">${face}</button>`;
   }
   const face = seatBox(code, 'Disponible', 'border-emerald-500/50 bg-emerald-500/15 text-emerald-300', meters);
