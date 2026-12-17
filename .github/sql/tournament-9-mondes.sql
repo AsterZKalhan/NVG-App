@@ -77,6 +77,7 @@ update public.nvg_tournaments
 alter table public.nvg_tournaments add column if not exists entry_fee_cents integer not null default 0;
 alter table public.nvg_tournaments add column if not exists payment_url text;
 alter table public.nvg_tournaments add column if not exists payment_instructions text;
+alter table public.nvg_tournament_games add column if not exists tournament_id uuid references public.nvg_tournaments(id) on delete cascade;
 
 do $$
 begin

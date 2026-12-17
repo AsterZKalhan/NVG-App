@@ -134,6 +134,36 @@ function gameById(id) {
   return games.find((g) => g.id === id) || null;
 }
 
+function sortGames(list) {
+  return [...list].sort((a, b) => TEAM_ORDER_COLLATOR.compare(a.name || '', b.name || ''));
+}
+
+function referencedGameIds(t) {
+  const ids = new Set();
+  if (t?.game_id) ids.add(t.game_id);
+  Object.values(t?.format_config?.round_games || {}).forEach((id) => { if (id) ids.add(id); });
+  const slots = t?.format_config?.games;
+  if (Array.isArray(slots)) slots.forEach((row) => { if (row?.game_id) ids.add(row.game_id); });
+  return ids;
+}
+
+// Jeux du tournoi. Tant qu'aucun jeu n'est rattaché, le catalogue entier reste visible.
+function gamesForTournament(t) {
+  if (!t) return [];
+  if (!games.some((game) => game.tournament_id)) return sortGames(games);
+  const ids = referencedGameIds(t);
+  return sortGames(games.filter((game) => game.tournament_id === t.id || (!game.tournament_id && ids.has(game.id))));
+}
+
+function gamesManagedFor(tournamentId) {
+  const t = tournamentById(tournamentId);
+  if (!t) return [];
+  const scoped = gamesForTournament(t);
+  if (!games.some((game) => game.tournament_id)) return scoped;
+  const loose = games.filter((game) => !game.tournament_id && !scoped.some((item) => item.id === game.id));
+  return sortGames([...scoped, ...loose]);
+}
+
 // Nombre de joueurs par équipe rattaché au jeu (null = non précisé).
 function gameTeamSize(id) {
   const size = Number(gameById(id)?.team_size) || 0;
@@ -1010,10 +1040,13 @@ function openTournamentDetails(id, options = {}) {
 
       <div class="flex gap-1 border-b border-[#1f293d]">
         <button id="ficheTabInfo" type="button" onclick="setFicheTab('info')" class="-mb-px border-b-2 border-amber-500 px-4 py-2 text-[11px] font-black uppercase tracking-wider text-amber-300 transition">ℹ️ Informations</button>
+        <button id="ficheTabGames" type="button" onclick="setFicheTab('games')" class="-mb-px border-b-2 border-transparent px-4 py-2 text-[11px] font-black uppercase tracking-wider text-gray-400 transition hover:text-white">🎮 Les Jeux</button>
         <button id="ficheTabRoster" type="button" onclick="setFicheTab('roster')" class="-mb-px border-b-2 border-transparent px-4 py-2 text-[11px] font-black uppercase tracking-wider text-gray-400 transition hover:text-white">👥 Liste des inscrits</button>
         ${t.mode === 'team' ? '<button id="ficheTabPlan" type="button" onclick="setFicheTab(\'plan\')" class="-mb-px border-b-2 border-transparent px-4 py-2 text-[11px] font-black uppercase tracking-wider text-gray-400 transition hover:text-white">🗺️ Plan de la salle</button>' : ''}
         <button id="ficheTabFollow" type="button" onclick="setFicheTab('follow')" class="-mb-px border-b-2 border-transparent px-4 py-2 text-[11px] font-black uppercase tracking-wider text-gray-400 transition hover:text-white">📺 Suivi du tournoi en direct</button>
       </div>
+
+      <div id="ficheGames" class="hidden">${gameShowcase(gamesForTournament(t))}</div>
 
       <div id="ficheInfo" class="space-y-5">
       ${ficheInfoBlock(t)}
@@ -3061,9 +3094,9 @@ let ficheRosterLoadedFor = null;
 let viewingFicheTournamentId = null;
 
 function setFicheTab(name) {
-  const panes = { info: 'ficheInfo', roster: 'ficheRoster', plan: 'fichePlan', follow: 'ficheFollow' };
+  const panes = { info: 'ficheInfo', games: 'ficheGames', roster: 'ficheRoster', plan: 'fichePlan', follow: 'ficheFollow' };
   Object.entries(panes).forEach(([key, id]) => $(id)?.classList.toggle('hidden', key !== name));
-  Object.entries({ info: 'ficheTabInfo', roster: 'ficheTabRoster', plan: 'ficheTabPlan', follow: 'ficheTabFollow' }).forEach(([key, id]) => {
+  Object.entries({ info: 'ficheTabInfo', games: 'ficheTabGames', roster: 'ficheTabRoster', plan: 'ficheTabPlan', follow: 'ficheTabFollow' }).forEach(([key, id]) => {
     const btn = $(id);
     if (!btn) return;
     const active = key === name;
@@ -3526,7 +3559,7 @@ function standardGameLabel(gameId) {
 function standardRoundGamesForm(t) {
   const current = t.format_config?.round_games || {};
   const options = (selected) => '<option value="">—</option>'
-    + games.map((g) => `<option value="${g.id}" ${g.id === selected ? 'selected' : ''}>${escapeHtml(gameOptionLabel(g))}</option>`).join('');
+    + gameChoices(t, selected).map((g) => `<option value="${g.id}" ${g.id === selected ? 'selected' : ''}>${escapeHtml(gameOptionLabel(g))}</option>`).join('');
   return `
     <section class="space-y-2 rounded-xl border border-violet-500/30 bg-violet-500/5 p-3">
       <h3 class="text-[10px] font-black uppercase tracking-wider text-violet-300">🎮 Jeu de chaque tour</h3>
@@ -5186,11 +5219,84 @@ async function savePlayer() {
   openAdminPane('players', { push: false });
 }
 
+let gameTournamentId = localStorage.getItem('nvg_game_tournament') || '';
+
+function selectGameTournament(id) {
+  gameTournamentId = id || '';
+  localStorage.setItem('nvg_game_tournament', gameTournamentId);
+  const current = editingGameId ? gameById(editingGameId) : null;
+  if (current && current.tournament_id && current.tournament_id !== gameTournamentId) resetGameForm();
+  renderAdminGames();
+}
+
+function renderGameTournamentSelect() {
+  const sel = $('gameTournament');
+  if (!sel) return;
+  const known = tournaments.some((t) => t.id === gameTournamentId);
+  if (!known) gameTournamentId = adminSelectedTournamentId && tournaments.some((t) => t.id === adminSelectedTournamentId)
+    ? adminSelectedTournamentId
+    : (tournaments[0]?.id || '');
+  sel.innerHTML = tournaments.map((t) => `<option value="${t.id}" ${t.id === gameTournamentId ? 'selected' : ''}>${escapeHtml(t.name)}</option>`).join('');
+}
+
+function gameChoices(t, selected) {
+  const list = gamesForTournament(t);
+  if (selected && !list.some((game) => game.id === selected)) {
+    const extra = gameById(selected);
+    if (extra) return [extra, ...list];
+  }
+  return list;
+}
+
+function gameSizeLabel(game) {
+  const size = Number(game?.team_size) || 0;
+  if (!size) return '';
+  return size === 1 ? '1v1' : `${size}v${size}`;
+}
+
+function gameModeBadge(game) {
+  const mode = game?.scoring_mode;
+  if (mode === 'cumulative') return ['Cumul', 'border-fuchsia-500/30 bg-fuchsia-500/10 text-fuchsia-300'];
+  if (mode === 'wins') return ['Victoires', 'border-violet-500/30 bg-violet-500/10 text-violet-300'];
+  if (mode === 'none') return ['Aucun', 'border-gray-500/40 bg-white/5 text-gray-400'];
+  if (mode === 'bo3') return ['BO3 2v2', 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'];
+  return ['Confrontation', 'border-amber-500/30 bg-amber-500/10 text-amber-300'];
+}
+
+function gameShowcase(list) {
+  if (!list.length) return '<p class="text-xs text-gray-500">Aucun jeu pour ce tournoi.</p>';
+  return `<div class="space-y-2">${list.map((g) => {
+    const size = gameSizeLabel(g);
+    const [mode, modeClass] = gameModeBadge(g);
+    return `<div class="flex items-center gap-3 rounded-xl border border-[#1f293d] bg-[#07090e] px-3 py-2.5">
+      <span class="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-white/10 bg-white/5">
+        ${safeUrl(g.logo_url)
+          ? `<img src="${safeUrl(g.logo_url)}" alt="" class="h-full w-full object-contain p-1" onerror="this.remove()">`
+          : `<span class="text-[10px] font-black text-gray-400">${escapeHtml((g.name || '?').slice(0, 2).toUpperCase())}</span>`}
+      </span>
+      <span class="min-w-0 flex-1 truncate text-sm font-black text-white">${escapeHtml(g.name)}</span>
+      ${size ? `<span class="shrink-0 rounded border border-sky-500/30 bg-sky-500/10 px-2 py-0.5 text-[10px] font-bold text-sky-300">${size}</span>` : ''}
+      <span class="shrink-0 rounded border px-2 py-0.5 text-[10px] font-bold ${modeClass}">${mode}</span>
+    </div>`;
+  }).join('')}</div>`;
+}
+
+function renderTournamentGamesView() {
+  const box = $('adminTournamentGames');
+  const t = tournamentById(adminSelectedTournamentId);
+  if (!box) return;
+  if (!t) { box.innerHTML = ''; return; }
+  box.innerHTML = gameShowcase(gamesForTournament(t));
+}
+
 function renderAdminGames() {
   const box = $('adminGames');
+  renderGameTournamentSelect();
+  renderTournamentGamesView();
   if (!box) return;
-  box.innerHTML = games.length
-    ? games.map((g) => `
+  const list = gamesManagedFor(gameTournamentId);
+  box.innerHTML = list.length
+    ? list.map((g) => `
       <div class="flex items-center justify-between gap-2 rounded-lg border border-[#1f293d] bg-[#07090e] px-2 py-1.5">
         <div class="flex min-w-0 items-center gap-2">
           <span class="flex h-7 w-7 shrink-0 items-center justify-center overflow-hidden rounded border border-white/10 bg-white/5">
@@ -5237,10 +5343,13 @@ function fillBo9GameSelects() {
 // chaque jeu ne peut figurer qu'une fois.
 function refreshBo9GameSelects(selector) {
   const selects = [...document.querySelectorAll(selector)];
+  const t = selector === '.edit-bo9-game' ? tournamentById(editingTournamentId) : null;
+  const pool = t ? gamesForTournament(t) : games;
   selects.forEach((select, index) => {
     const current = select.value;
     const others = selects.filter((s) => s !== select).map((s) => s.value);
-    const available = games.filter((g) => g.id === current || !others.includes(g.id));
+    const available = pool.filter((g) => g.id === current || !others.includes(g.id));
+    if (current && !available.some((g) => g.id === current) && gameById(current)) available.unshift(gameById(current));
     select.innerHTML = `<option value="">Jeu ${index + 1}…</option>`
       + available.map((g) => `<option value="${g.id}">${escapeHtml(gameOptionLabel(g))}</option>`).join('');
     if (current && available.some((g) => g.id === current)) select.value = current;
@@ -5512,6 +5621,7 @@ let adminTabRestored = false;
 
 const ADMIN_TABS = [
   { key: 'manage', label: '⚙️ Gestion tournoi' },
+  { key: 'games', label: '🎮 Jeux' },
   { key: 'players', label: '👤 Joueurs', teamOnly: true },
   { key: 'teams', label: '🛡️ Équipes', teamOnly: true },
   { key: 'regs', label: '📋 Inscriptions' },
@@ -5582,6 +5692,8 @@ async function selectAdminTab(name, options = {}) {
   } else if (adminTab === 'regs') {
     viewingTournamentId = t.id;
     showAdminRegs(t.id);
+  } else if (adminTab === 'games') {
+    renderTournamentGamesView();
   }
   renderAdminTabs();
   applyAdminView();
@@ -6384,8 +6496,9 @@ function fillEditBo9Games(t, targetType) {
   const locked = hasMatches && !changingFormat;
   const gameIds = cfg.games.map((g) => g.game_id || '');
   document.querySelectorAll('.edit-bo9-game').forEach((select, index) => {
+    const selected = gameIds[index] || '';
     select.innerHTML = `<option value="">Jeu ${index + 1}…</option>`
-      + games.map((g) => `<option value="${g.id}">${escapeHtml(gameOptionLabel(g))}</option>`).join('');
+      + gameChoices(t, selected).map((g) => `<option value="${g.id}">${escapeHtml(gameOptionLabel(g))}</option>`).join('');
     select.value = gameIds[index] || '';
     select.disabled = locked;
   });
@@ -6799,8 +6912,10 @@ async function saveGame() {
     team_size: bo3Mode ? 2 : (Number($('gameTeamSize')?.value) || null),
     scoring_mode: ['versus', 'cumulative', 'wins', 'none', 'bo3'].includes(scoringMode) ? scoringMode : 'none',
     logo_url: safeUrl($('gameLogo').value) || null,
-    banner_url: safeUrl($('gameBanner').value) || null
+    banner_url: safeUrl($('gameBanner').value) || null,
+    tournament_id: gameTournamentId || null
   };
+  if (!payload.tournament_id) { notify('Choisis d’abord le tournoi de ce jeu.', true); return; }
   const gameId = editingGameId;
   const current = gameId ? gameById(gameId) : null;
   const before = {

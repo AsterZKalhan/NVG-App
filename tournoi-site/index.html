@@ -431,6 +431,10 @@
             <h2 class="text-sm font-black text-white">🎮 Jeu</h2>
             <button id="gameCancel" onclick="cancelGameEdit()" class="hidden text-[10px] font-bold text-gray-400 hover:text-white">Annuler la modification</button>
           </div>
+          <label class="block">
+            <span class="mb-1 block text-[10px] font-black uppercase tracking-wider text-gray-400">Tournoi</span>
+            <select id="gameTournament" onchange="selectGameTournament(this.value)" class="w-full bg-[#07090e] border border-[#1f293d] rounded-xl px-3 py-2.5 text-xs text-white"></select>
+          </label>
           <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <label class="block">
               <span class="mb-1 block text-[10px] font-black uppercase tracking-wider text-gray-400">Nom du jeu</span>
@@ -1192,6 +1196,7 @@
           <nav id="adminTournamentNav" class="space-y-1.5 lg:max-h-[70vh] lg:overflow-y-auto lg:pr-1"></nav>
           <div id="adminWorkspace" class="min-w-0 space-y-3">
             <div id="adminTabs" class="flex flex-wrap gap-1.5"></div>
+            <div id="adminTournamentGames" data-admin-view="games" class="space-y-2" style="display:none"></div>
             <div id="adminTournaments" data-admin-view="manage" class="space-y-3"></div>
           </div>
         </div>
