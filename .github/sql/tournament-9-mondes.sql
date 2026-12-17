@@ -756,9 +756,13 @@ select
   r.created_at,
   coalesce(t.name, u.name, 'Joueur') as display_name,
   t.tag as team_tag,
-  (t.id is not null) as is_team
+  (t.id is not null) as is_team,
+  case
+    when t.id is not null then (select count(*)::int from public.nvg_tournament_team_members m where m.team_id = t.id)
+    else 1
+  end as player_count
 from public.nvg_tournament_registrations r
-join public.nvg_tournaments tr on tr.id = r.tournament_id and tr.published
+join public.nvg_tournaments tr on tr.id = r.tournament_id and (tr.published or public.nvg_is_admin())
 left join public.nvg_tournament_teams t on t.id = r.team_id
 left join public.nvg_users u on u.id = r.user_id
 where r.status in ('pending', 'confirmed');

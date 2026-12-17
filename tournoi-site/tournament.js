@@ -636,12 +636,13 @@ async function loadPublic() {
   const [g, t, regs, teams] = await Promise.all([
     supabaseClient.from('nvg_tournament_games').select('*').order('name'),
     supabaseClient.from('nvg_tournaments').select('*').order('starts_at', { ascending: true, nullsFirst: false }),
-    supabaseClient.from('nvg_tournament_registrations_public').select('tournament_id,status'),
+    supabaseClient.from('nvg_tournament_registrations_public').select('tournament_id,status,player_count'),
     supabaseClient.from('nvg_tournament_teams_public').select('id,tournament_id,name,tag,logo_url,member_count')
   ]);
   games = g.data || [];
   tournaments = t.data || [];
-  publicRegs = regs.data || [];
+  publicRegs = regs.error ? await loadPublicRegsFallback() : (regs.data || []);
+  if (currentUser) await addDraftRegistrationCounts();
   publicTeams = teams.data || [];
   await loadTournamentMatches();
   renderTournaments();
@@ -678,9 +679,45 @@ function renderCalendar() {
 
 // En équipe, la barre de remplissage ne compte que les équipes validées (présence
 // validée) ; les équipes préinscrites gardent leur slot mais sont comptées à part.
+async function loadPublicRegsFallback() {
+  const { data } = await supabaseClient.from('nvg_tournament_registrations_public').select('tournament_id,status');
+  return data || [];
+}
+
+// Un brouillon n'est pas dans la vue publique. L'admin et les membres
+// voient quand même leurs inscriptions, avec le nombre de joueurs.
+async function addDraftRegistrationCounts() {
+  const seen = new Set(publicRegs.map((row) => row.tournament_id));
+  const [direct, members] = await Promise.all([
+    supabaseClient.from('nvg_tournament_registrations').select('tournament_id,status,team_id').in('status', ['pending', 'confirmed']),
+    supabaseClient.from('nvg_tournament_team_members').select('team_id')
+  ]);
+  const memberCount = new Map();
+  (members.data || []).forEach((row) => memberCount.set(row.team_id, (memberCount.get(row.team_id) || 0) + 1));
+  (direct.data || []).forEach((row) => {
+    if (seen.has(row.tournament_id)) return;
+    publicRegs.push({
+      tournament_id: row.tournament_id,
+      status: row.status,
+      player_count: row.team_id ? (memberCount.get(row.team_id) || 0) : 1
+    });
+  });
+}
+
 function registeredCount(tournamentId) {
   const team = tournamentById(tournamentId)?.mode === 'team';
   return publicRegs.filter((r) => r.tournament_id === tournamentId && (!team || r.status === 'confirmed')).length;
+}
+
+function registeredPlayerCount(tournamentId) {
+  return publicRegs
+    .filter((row) => row.tournament_id === tournamentId && row.status === 'confirmed')
+    .reduce((sum, row) => sum + (Number(row.player_count) || 0), 0);
+}
+
+function playerCapacity(t) {
+  if (t?.mode !== 'team' || !Number(t.max_participants)) return 0;
+  return Number(t.max_participants) * (Number(t.team_max) || 5);
 }
 
 function preRegisteredTeamCount(tournamentId) {
@@ -919,7 +956,8 @@ function openTournamentDetails(id, options = {}) {
   const count = registeredCount(t.id);
   const unit = t.mode === 'team' ? 'équipe(s)' : 'joueur(s)';
   const preRegistered = preRegisteredTeamCount(t.id);
-  const places = `${t.max_participants ? `${count} / ${t.max_participants} ${unit}` : `${count} ${unit}`}${preRegistered ? ` · Teams préinscrites : ${preRegistered}` : ''}`;
+  const playerCap = playerCapacity(t);
+  const places = `${t.max_participants ? `${count} / ${t.max_participants} ${unit}` : `${count} ${unit}`}${playerCap ? ` · ${registeredPlayerCount(t.id)} / ${playerCap} joueurs` : ''}${preRegistered ? ` · Teams préinscrites : ${preRegistered}` : ''}`;
   const open = t.status === 'open';
   const already = isRegistered(t.id);
   const myTeam = t.mode === 'team' ? myTeams.find((team) => team.tournament_id === t.id) : null;
@@ -3016,18 +3054,56 @@ function rosterCard(t, r) {
   </div>`;
 }
 
+async function draftRosterRows(tournamentId) {
+  const { data: regs } = await supabaseClient.from('nvg_tournament_registrations')
+    .select('status,team_id,payment_status,nvg_tournament_teams(name,tag,logo_url),nvg_users(name)')
+    .eq('tournament_id', tournamentId)
+    .in('status', ['pending', 'confirmed']);
+  if (!regs?.length) return [];
+  const teamIds = regs.map((row) => row.team_id).filter(Boolean);
+  const [members, players] = await Promise.all([
+    teamIds.length
+      ? supabaseClient.from('nvg_tournament_team_members').select('team_id,nvg_users(name)').in('team_id', teamIds)
+      : Promise.resolve({ data: [] }),
+    supabaseClient.from('nvg_tournament_players').select('user_id,payment_status').eq('tournament_id', tournamentId)
+  ]);
+  const paid = new Set((players.data || []).filter((row) => row.payment_status === 'paid').map((row) => row.user_id));
+  const byTeam = new Map();
+  (members.data || []).forEach((row) => {
+    const list = byTeam.get(row.team_id) || [];
+    list.push({ pseudo: row.nvg_users?.name || 'Joueur', paid: paid.has(row.user_id) });
+    byTeam.set(row.team_id, list);
+  });
+  return regs.map((row) => {
+    const team = row.nvg_tournament_teams;
+    const list = byTeam.get(row.team_id) || [];
+    return {
+      team_id: row.team_id,
+      name: team?.name || row.nvg_users?.name || 'Joueur',
+      tag: team?.tag || '',
+      logo_url: team?.logo_url || '',
+      status: row.status,
+      members_count: list.length,
+      paid_members: list.filter((member) => member.paid).length,
+      solo_paid: !row.team_id && row.payment_status === 'paid',
+      members: list
+    };
+  });
+}
+
 async function loadFicheRoster(tournamentId) {
   const box = $('ficheRoster');
   if (!box || !tournamentId || ficheRosterLoadedFor === tournamentId) return;
   box.innerHTML = '<p class="text-xs text-gray-500">Chargement de la liste…</p>';
   const { data, error } = await supabaseClient.rpc('nvg_tournament_public_roster', { p_tournament: tournamentId });
-  if (error) {
+  let rows = data || [];
+  if (!rows.length && currentUser) rows = await draftRosterRows(tournamentId);
+  if (error && !rows.length) {
     box.innerHTML = `<p class="text-xs text-red-400">Liste indisponible : ${escapeHtml(error.message)}</p>`;
     return;
   }
   ficheRosterLoadedFor = tournamentId;
   const t = tournamentById(tournamentId) || {};
-  const rows = data || [];
   const confirmed = rows.filter((r) => r.status === 'confirmed').length;
   const pending = rows.length - confirmed;
   box.innerHTML = `<p class="text-[10px] font-bold text-gray-400">${confirmed} confirmée(s) · ${pending} préinscrite(s)</p>`
@@ -3889,6 +3965,8 @@ function tournamentCard(t) {
   const count = registeredCount(t.id);
   const unit = t.mode === 'team' ? 'équipe(s)' : 'joueur(s)';
   const preRegistered = preRegisteredTeamCount(t.id);
+  const playerCap = playerCapacity(t);
+  const playerCount = registeredPlayerCount(t.id);
   const places = t.max_participants ? `${count} / ${t.max_participants} ${unit}` : `${count} ${unit}`;
   const open = t.status === 'open';
   const already = isRegistered(t.id);
@@ -3936,6 +4014,7 @@ function tournamentCard(t) {
           ${toornament ? `<a href="${toornament}" target="_blank" rel="noopener" title="Ouvrir la page Toornament du tournoi" class="px-3 py-2 bg-white/5 hover:bg-white/10 border border-[#1f293d] text-gray-300 text-[11px] font-bold rounded-lg transition">Toornament</a>` : ''}
           <div class="ml-auto flex min-w-[160px] flex-1 flex-col items-end gap-1 sm:max-w-[240px]">
             <span class="w-full text-right text-[10px] font-bold text-gray-500">👥 ${escapeHtml(places)}</span>
+            ${playerCap ? `<span class="w-full text-right text-[10px] font-bold text-gray-500">${playerCount} / ${playerCap} joueurs</span>` : ''}
             ${t.max_participants ? `<div class="h-1.5 w-full overflow-hidden rounded-full bg-white/10"><div class="h-full rounded-full bg-gradient-to-r from-amber-500 to-emerald-500" style="width:${Math.min(100, Math.round((count / Number(t.max_participants)) * 100))}%"></div></div>` : ''}
             ${preRegistered ? `<span class="w-full text-right text-[10px] font-bold text-violet-300">Teams préinscrites : ${preRegistered}</span>` : ''}
           </div>
@@ -4219,13 +4298,17 @@ function renderMyTeams() {
     return `
       <article class="bg-[#121722] border border-[#1f293d] rounded-2xl p-5 space-y-3">
         <div class="flex items-start justify-between gap-2">
-          <div class="min-w-0">
-            <p class="text-[10px] uppercase tracking-widest text-amber-400 font-black truncate">🏆 Tournoi : ${escapeHtml(tournament.name || '—')}</p>
-            <p class="mt-0.5 text-[10px] text-gray-500">${escapeHtml(STATUS_LABELS[tournament.status] || tournament.status || 'Statut à confirmer')}</p>
-            <h3 class="text-sm font-black text-white mt-1">${escapeHtml(team.name)} ${team.tag ? `<span class="text-gray-500">[${escapeHtml(team.tag)}]</span>` : ''}</h3>
+          <div class="flex min-w-0 items-start gap-3">
+            <img src="${safeUrl(team.logo_url) || './Logos/no-logo.jpeg'}" alt="" onerror="this.onerror=null;this.src='./Logos/no-logo.jpeg'" class="h-12 w-12 shrink-0 rounded-xl border border-white/10 bg-white/5 object-cover">
+            <div class="min-w-0">
+              <p class="text-[10px] uppercase tracking-widest text-amber-400 font-black truncate">🏆 Tournoi : ${escapeHtml(tournament.name || '—')}</p>
+              <p class="mt-0.5 text-[10px] text-gray-500">${escapeHtml(STATUS_LABELS[tournament.status] || tournament.status || 'Statut à confirmer')}</p>
+              <h3 class="text-sm font-black text-white mt-1">${escapeHtml(team.name)} ${team.tag ? `<span class="text-gray-500">[${escapeHtml(team.tag)}]</span>` : ''}</h3>
+            </div>
           </div>
           <span class="shrink-0 text-[10px] px-2 py-1 rounded-full border border-[#1f293d] text-gray-400">${members.length}/${tournament.team_max || '?'}</span>
         </div>
+        ${isCaptain ? teamLogoControls(team) : ''}
         <div>
           <p class="mb-1 text-[9px] font-black uppercase tracking-wider text-gray-500">Joueurs · paiement du billet</p>
           <ul class="text-[11px] text-gray-300 space-y-1">
@@ -4263,6 +4346,35 @@ function renderMyTeams() {
 // --- Gestion tournoi : page du joueur pour un tournoi ---
 // Participation à l'évènement, pseudo en jeu, équipe (nom, tag, logo, code),
 // inscription et paiement.
+
+function teamLogoControls(team) {
+  return `<div class="flex flex-wrap items-center gap-2">
+    <input id="teamLogo-${team.id}" value="${escapeHtml(team.logo_url || '')}" placeholder="URL du logo" class="${MANAGE_INPUT_CLASS} min-w-[140px] flex-1">
+    <input id="teamLogoName-${team.id}" type="hidden" value="${escapeHtml(team.name)}">
+    <label class="cursor-pointer rounded-lg border border-[#1f293d] bg-white/5 px-3 py-2 text-[10px] font-bold text-gray-300 transition hover:bg-white/10">
+      📤 Téléverser
+      <input type="file" accept="image/png,image/jpeg,image/webp" class="hidden" onchange="uploadTournamentImage('teamlogo', 'teamLogo-${team.id}', 'teamLogoName-${team.id}', this)">
+    </label>
+    <button type="button" onclick="saveTeamLogo('${team.id}')" class="rounded-lg bg-amber-500 px-3 py-2 text-[10px] font-black text-black transition hover:bg-amber-400">Enregistrer</button>
+  </div>`;
+}
+
+async function saveTeamLogo(teamId) {
+  const team = myTeams.find((item) => item.id === teamId);
+  if (!team || team.captain_id !== currentUser?.id) {
+    notify('Seul le capitaine peut changer le logo.', true);
+    return;
+  }
+  const logoRaw = $(`teamLogo-${teamId}`)?.value.trim() || '';
+  const logo = safeUrl(logoRaw);
+  if (logoRaw && !logo) { notify('Adresse du logo invalide (https attendu).', true); return; }
+  const { error } = await supabaseClient.from('nvg_tournament_teams')
+    .update({ logo_url: logo || null })
+    .eq('id', teamId);
+  if (error) { notify('Erreur : ' + error.message, true); return; }
+  notify(logo ? 'Logo de l’équipe enregistré.' : 'Logo retiré.');
+  await Promise.all([loadPublic(), loadMember()]);
+}
 
 function manageSection(title, body) {
   return `<section class="space-y-3 rounded-xl border border-[#1f293d] bg-[#07090e] p-4">
@@ -4362,6 +4474,7 @@ function renderManage() {
             <p class="text-[10px] text-gray-400">${members.length}/${teamMax} joueurs · ${isCaptain ? 'tu es capitaine' : 'membre'}</p>
           </div>
         </div>
+        ${isCaptain ? teamLogoControls(team) : ''}
         <ul class="space-y-1 text-[11px] text-gray-300">
           ${members.map((m) => `<li>${m.role === 'captain' ? '👑' : '•'} ${escapeHtml(m.nvg_users?.name || 'Joueur')}${m.user_id === currentUser?.id ? ' <span class="text-gray-600">(toi)</span>' : ''}${isCaptain && m.role !== 'captain' ? ` <button onclick="setTeamCaptain('${team.id}', '${m.user_id}')" class="ml-2 text-[10px] font-bold text-amber-400 hover:text-amber-300">Passer capitaine</button>` : ''}</li>`).join('')}
         </ul>
@@ -4668,16 +4781,52 @@ async function registerTeam(teamId) {
   }
 }
 
+let dissolveTeamId = null;
+
+function askDissolveTeam(teamId) {
+  const team = myTeams.find((item) => item.id === teamId);
+  if (!team) return;
+  dissolveTeamId = teamId;
+  const text = $('dissolveText');
+  if (text) text.textContent = `Es-tu sûr de vouloir dissoudre « ${team.name} » ? Tous les membres seront retirés.`;
+  const modal = $('dissolveModal');
+  if (!modal) return;
+  modal.classList.remove('hidden');
+  modal.classList.add('flex');
+}
+
+function closeDissolveTeam() {
+  dissolveTeamId = null;
+  const modal = $('dissolveModal');
+  if (!modal) return;
+  modal.classList.add('hidden');
+  modal.classList.remove('flex');
+}
+
+async function confirmDissolveTeam() {
+  const teamId = dissolveTeamId;
+  if (!teamId) return;
+  closeDissolveTeam();
+  try {
+    await rpc('nvg_tournament_leave_team', { p_team: teamId });
+    notify('Équipe dissoute.');
+    await loadMember();
+  } catch (err) {
+    notify('Erreur : ' + err.message, true);
+  }
+}
+
 async function leaveTeam(teamId) {
   const team = myTeams.find((t) => t.id === teamId);
   const captain = team && team.captain_id === currentUser?.id;
-  const msg = captain
-    ? `Dissoudre l’équipe « ${team.name} » ? Tous les membres seront retirés.`
-    : `Quitter l’équipe « ${team?.name || ''} » ?`;
-  if (!window.confirm(msg)) return;
+  if (captain) {
+    askDissolveTeam(teamId);
+    return;
+  }
+  if (!window.confirm(`Quitter l’équipe « ${team?.name || ''} » ?`)) return;
   try {
     await rpc('nvg_tournament_leave_team', { p_team: teamId });
-    notify(captain ? 'Équipe dissoute.' : 'Tu as quitté l’équipe.');
+    notify('Tu as quitté l’équipe.');
     await loadMember();
   } catch (err) {
     notify('Erreur : ' + err.message, true);
@@ -6446,7 +6595,8 @@ async function uploadTournamentImage(kind, urlFieldId, nameFieldId, input) {
   const file = input?.files?.[0];
   if (!file) return;
   try {
-    if (!currentUser || !isAdmin) throw new Error('connecte-toi avec un compte administrateur.');
+    const captainUpload = kind === 'teamlogo' && myTeams.some((team) => team.captain_id === currentUser?.id);
+    if (!currentUser || (!isAdmin && !captainUpload)) throw new Error('seul le capitaine peut envoyer le logo de l’équipe.');
     if (file.size > 4 * 1024 * 1024) throw new Error('image trop lourde (4 Mo maximum).');
     if (!/^image\/(png|jpe?g|webp)$/i.test(file.type)) throw new Error('format accepté : PNG, JPG ou WebP.');
     const name = $(nameFieldId)?.value.trim() || 'tournoi';
@@ -6454,7 +6604,7 @@ async function uploadTournamentImage(kind, urlFieldId, nameFieldId, input) {
     const folder = kind === 'teamlogo' ? 'equipes' : 'tournois';
     const label = kind === 'banner' ? 'banniere' : 'logo';
     const path = `${folder}/${slugify(name)}-${label}-${Date.now()}.${ext}`;
-    notify('Envoi de la bannière…');
+    notify(kind === 'teamlogo' ? 'Envoi du logo…' : 'Envoi de la bannière…');
     const { error } = await supabaseClient.storage
       .from(GAME_IMG_BUCKET)
       .upload(path, file, { cacheControl: '3600', contentType: file.type });
@@ -6462,6 +6612,9 @@ async function uploadTournamentImage(kind, urlFieldId, nameFieldId, input) {
     const { data } = supabaseClient.storage.from(GAME_IMG_BUCKET).getPublicUrl(path);
     $(urlFieldId).value = data.publicUrl;
     notify(kind === 'banner' ? 'Bannière envoyée.' : 'Logo envoyé.');
+    if (kind === 'teamlogo' && urlFieldId.startsWith('teamLogo-')) {
+      await saveTeamLogo(urlFieldId.slice('teamLogo-'.length));
+    }
   } catch (err) {
     notify('Envoi impossible : ' + (err.message || err), true);
   } finally {

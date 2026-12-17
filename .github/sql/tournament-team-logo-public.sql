@@ -13,7 +13,7 @@ select
   t.created_at,
   t.logo_url
 from public.nvg_tournament_teams t
-join public.nvg_tournaments tr on tr.id = t.tournament_id and tr.published
+join public.nvg_tournaments tr on tr.id = t.tournament_id and (tr.published or public.nvg_is_admin())
 left join public.nvg_tournament_team_members m on m.team_id = t.id
 group by t.id;
 

@@ -53,7 +53,7 @@ as $$
       where m.team_id = r.team_id
     ), '[]'::jsonb) as members
   from public.nvg_tournament_registrations r
-  join public.nvg_tournaments tr on tr.id = r.tournament_id and tr.published
+  join public.nvg_tournaments tr on tr.id = r.tournament_id and (tr.published or public.nvg_is_admin())
   left join public.nvg_tournament_teams te on te.id = r.team_id
   left join public.nvg_users u on u.id = r.user_id
   where r.tournament_id = p_tournament
