@@ -72,3 +72,35 @@ end;
 $$;
 
 grant execute on function public.nvg_tournament_claim_seat(uuid, text) to authenticated;
+
+create or replace function public.nvg_tournament_release_seat(p_tournament uuid)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_uid text := auth.uid()::text;
+  v_team uuid;
+begin
+  if v_uid is null then
+    raise exception 'Connecte-toi pour changer de table.';
+  end if;
+  select t.id into v_team
+    from public.nvg_tournament_teams t
+   where t.tournament_id = p_tournament
+     and t.captain_id = v_uid
+   limit 1;
+  if v_team is null then
+    raise exception 'Seul le capitaine peut changer de table.';
+  end if;
+  delete from public.nvg_tournament_seats
+   where tournament_id = p_tournament
+     and team_id = v_team;
+  if not found then
+    raise exception 'Votre équipe n''a pas de table.';
+  end if;
+end;
+$$;
+
+grant execute on function public.nvg_tournament_release_seat(uuid) to authenticated;

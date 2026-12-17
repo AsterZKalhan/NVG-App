@@ -2908,53 +2908,53 @@ function seatClaimFor(code) {
 }
 
 function seatTitle(code) {
-  return `SLOT TEAM ${code}`;
+  return `SLOT ${code}`;
+}
+
+function seatTeamLabel(team) {
+  if (!team?.name) return 'Équipe';
+  return team.tag ? `${team.name} [${team.tag}]` : team.name;
+}
+
+function seatBox(code, text, tone, meters) {
+  const ratio = meters === 3 ? '' : ' style="aspect-ratio:5/1.15"';
+  return `<div class="relative flex h-full w-full min-w-0 items-center justify-center overflow-hidden rounded-sm border px-1 py-1 ${tone}"${ratio}>
+    <span class="block w-full px-2 text-center text-[9px] font-bold leading-tight" style="display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden">${text}</span>
+    <span class="pointer-events-none absolute bottom-0.5 right-1 text-[7px] font-black uppercase leading-none opacity-80">SLOT ${escapeHtml(code)}</span>
+  </div>`;
 }
 
 function seatCell(tournamentId, code, meters = 5, mode = 'claim') {
   const claim = seatClaimFor(code);
-  const team = claim?.nvg_tournament_teams;
-  const label = team?.name ? (team.tag ? `${team.name} [${team.tag}]` : team.name) : '';
-  const shape = meters === 3 ? 'h-full' : 'w-full';
-  const ratio = meters === 3 ? '' : ' style="aspect-ratio:5/1.15"';
   if (claim) {
-    const logo = safeUrl(team?.logo_url) || './Logos/no-logo.jpeg';
-    return `<div class="flex ${shape} items-center gap-1 overflow-hidden rounded-sm border border-[#2a3750] bg-[#0b0f17] px-1" title="${escapeHtml(label)}"${ratio}>
-      <img src="${logo}" alt="" class="h-4 w-4 shrink-0 rounded-sm object-cover">
-      <span class="min-w-0 text-left leading-none">
-        <span class="block truncate text-[8px] font-black uppercase tracking-wider text-gray-500">${escapeHtml(seatTitle(code))}</span>
-        <span class="block truncate text-[10px] font-bold text-white">${escapeHtml(label || 'Équipe')}</span>
-      </span>
-    </div>`;
+    return seatBox(code, escapeHtml(seatTeamLabel(claim.nvg_tournament_teams)), 'border-[#2a3750] bg-[#0b0f17] text-white', meters);
   }
+  const mine = mySeatTeam(tournamentId);
   const chosen = mode === 'pick' && pendingSeatCode === code;
-  const face = `<span class="text-[8px] font-black uppercase tracking-wider ${chosen ? 'text-amber-200' : 'text-emerald-200/80'}">${escapeHtml(seatTitle(code))}</span><span class="text-[10px] font-bold">${chosen ? 'Choisi' : 'Disponible'}</span>`;
-  const look = `flex ${shape} flex-col items-center justify-center overflow-hidden rounded-sm border px-0.5 text-center leading-none ${chosen ? 'border-amber-400 bg-amber-500/25 text-amber-200 ring-2 ring-amber-400' : 'border-emerald-500/50 bg-emerald-500/15 text-emerald-300'}`;
+  if (chosen) {
+    const face = seatBox(code, escapeHtml(seatTeamLabel(mine)), 'border-amber-400 bg-amber-500/20 text-amber-100 ring-2 ring-amber-400', meters);
+    return `<button type="button" onclick="selectManageSeat('${tournamentId}','${code}')" class="block h-full w-full min-w-0 p-0 text-left">${face}</button>`;
+  }
+  const face = seatBox(code, 'Disponible', 'border-emerald-500/50 bg-emerald-500/15 text-emerald-300', meters);
   if (seatSelectable(tournamentId)) {
     const action = mode === 'pick' ? `selectManageSeat('${tournamentId}','${code}')` : `claimSeat('${tournamentId}','${code}')`;
-    return `<button type="button" onclick="${action}" class="${look} transition hover:bg-emerald-500/25"${ratio}>${face}</button>`;
+    return `<button type="button" onclick="${action}" class="block h-full w-full min-w-0 p-0 text-left transition hover:brightness-125">${face}</button>`;
   }
-  return `<div class="${look}"${ratio}>${face}</div>`;
-}
-
-function seatLine(tournamentId, codes, mode) {
-  return `<div class="flex gap-px">${codes.map((code) => `<div class="min-w-0" style="flex:5 1 0">${seatCell(tournamentId, code, 5, mode)}</div>`).join('')}</div>`;
+  return face;
 }
 
 function seatDouble(tournamentId, block, keepScale, mode) {
-  const piece = block.extra
-    ? `<div class="min-w-0 self-stretch" style="flex:3 1 0">${seatCell(tournamentId, block.extra, 3, mode)}</div>`
-    : ((keepScale || block.extraSide === 'left') ? '<div style="flex:3 1 0"></div>' : '');
-  const before = block.extraSide === 'left' ? piece : '';
-  const after = block.extraSide === 'left' ? '' : piece;
-  return `<div class="flex w-full items-stretch gap-px">
-    ${before}
-    <div class="flex min-w-0 flex-col" style="flex:15 1 0;gap:2px">
-      ${seatLine(tournamentId, block.top, mode)}
-      ${seatLine(tournamentId, block.bottom, mode)}
-    </div>
-    ${after}
-  </div>`;
+  const sideLeft = block.extraSide === 'left';
+  const hasSide = Boolean(block.extra) || keepScale || sideLeft;
+  const columns = !hasSide ? '5fr 5fr 5fr' : (sideLeft ? '3fr 5fr 5fr 5fr' : '5fr 5fr 5fr 3fr');
+  const shift = sideLeft && hasSide ? 1 : 0;
+  const placed = (code, column, row) => `<div style="grid-column:${column};grid-row:${row};min-width:0">${seatCell(tournamentId, code, 5, mode)}</div>`;
+  const tops = block.top.map((code, index) => placed(code, index + 1 + shift, 1)).join('');
+  const bottoms = block.bottom.map((code, index) => placed(code, index + 1 + shift, 2)).join('');
+  const side = block.extra
+    ? `<div style="grid-column:${sideLeft ? 1 : 4};grid-row:1 / span 2;min-width:0">${seatCell(tournamentId, block.extra, 3, mode)}</div>`
+    : '';
+  return `<div class="grid w-full min-w-0 items-stretch" style="grid-template-columns:${columns};gap:2px 1px">${side}${tops}${bottoms}</div>`;
 }
 
 function seatZone(label) {
@@ -3007,6 +3007,20 @@ function selectManageSeat(tournamentId, code) {
 async function confirmManageSeat(tournamentId) {
   if (!pendingSeatCode) { notify('Choisis d’abord un slot sur le plan.', true); return; }
   await claimSeat(tournamentId, pendingSeatCode);
+}
+
+async function releaseSeat(tournamentId) {
+  if (!window.confirm('Libérer le slot de ton équipe pour en choisir un autre ?')) return;
+  try {
+    const { error } = await supabaseClient.rpc('nvg_tournament_release_seat', { p_tournament: tournamentId });
+    if (error) throw new Error(error.message);
+    pendingSeatCode = null;
+    notify('Slot libéré. Tu peux en choisir un autre.');
+    await loadSeatPlan(tournamentId);
+    if (manageTournamentId === tournamentId) await loadMember();
+  } catch (err) {
+    notify(err.message || 'Impossible de changer de slot.', true);
+  }
 }
 
 async function claimSeat(tournamentId, code) {
@@ -4599,12 +4613,14 @@ function renderManage() {
     sections.push(manageSection('5 · Placement dans la salle', `
       <p class="text-[11px] leading-relaxed text-gray-400">${placedSeat
         ? `Ton équipe est placée sur ${escapeHtml(seatTitle(placedSeat.code))}.`
-        : 'Choisis un slot libre sur le plan, puis appuie sur Validé pour y poser ton équipe.'}</p>
+        : 'Choisis un slot libre sur le plan, puis appuie sur Valider pour y poser ton équipe.'}</p>
       <div id="manageSeatGrid" data-tournament="${t.id}"></div>
-      ${placedSeat ? '' : `<div class="flex flex-wrap items-center gap-2">
-        <p id="manageSeatChoice" class="text-[11px] font-bold text-amber-300">${pendingSeatCode ? `Slot choisi : ${escapeHtml(seatTitle(pendingSeatCode))}` : 'Aucun slot choisi.'}</p>
-        <button type="button" onclick="confirmManageSeat('${t.id}')" class="rounded-lg bg-emerald-500 px-3 py-2 text-[11px] font-black text-black transition hover:bg-emerald-400">Validé</button>
-      </div>`}
+      <div class="flex flex-wrap items-center gap-2">
+        ${placedSeat
+          ? `<button type="button" onclick="releaseSeat('${t.id}')" class="rounded-lg border border-[#1f293d] bg-white/5 px-3 py-2 text-[11px] font-bold text-gray-200 transition hover:bg-white/10">Changer de slot</button>`
+          : `<p id="manageSeatChoice" class="text-[11px] font-bold text-amber-300">${pendingSeatCode ? `Slot choisi : ${escapeHtml(seatTitle(pendingSeatCode))}` : 'Aucun slot choisi.'}</p>
+             <button type="button" onclick="confirmManageSeat('${t.id}')" class="rounded-lg bg-amber-500 px-3 py-2 text-[11px] font-black text-black transition hover:bg-amber-400">Valider</button>`}
+      </div>
     `));
   }
 
