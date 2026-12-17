@@ -80,6 +80,7 @@ alter table public.nvg_tournaments add column if not exists payment_instructions
 alter table public.nvg_tournament_games add column if not exists tournament_id uuid references public.nvg_tournaments(id) on delete cascade;
 alter table public.nvg_tournament_games add column if not exists board_slot smallint;
 alter table public.nvg_tournament_games add column if not exists download_url text;
+alter table public.nvg_tournament_games add column if not exists is_paid boolean not null default false;
 
 do $$
 begin

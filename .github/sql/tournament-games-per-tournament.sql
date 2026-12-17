@@ -36,6 +36,9 @@ alter table public.nvg_tournament_games
 alter table public.nvg_tournament_games
   add column if not exists download_url text;
 
+alter table public.nvg_tournament_games
+  add column if not exists is_paid boolean not null default false;
+
 do $$
 begin
   if not exists (select 1 from pg_constraint where conname = 'nvg_tournament_games_board_slot_chk') then

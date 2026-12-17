@@ -5304,7 +5304,7 @@ function gameShowcase(list) {
         </svg>
       </div>
       <p class="mt-1 truncate text-center text-[10px] font-bold uppercase tracking-wide text-[#fffaf3]">${name}</p>
-      ${mode ? `<p class="mt-1 text-center"><span class="inline-block max-w-full truncate rounded border px-1.5 py-0.5 text-[9px] font-bold ${mode[1]}">${mode[0]}</span></p>` : '<p class="mt-1 h-4"></p>'}
+      ${mode ? `<p class="mt-1 flex flex-wrap items-center justify-center gap-1"><span class="inline-block max-w-full truncate rounded border px-1.5 py-0.5 text-[9px] font-bold ${mode[1]}">${mode[0]}</span>${game.is_paid ? '<span class="inline-block rounded border border-amber-500/40 bg-amber-500/10 px-1.5 py-0.5 text-[9px] font-bold text-amber-300">Payant</span>' : ''}</p>` : '<p class="mt-1 h-4"></p>'}
     </div>`;
   };
   return `<div class="mx-auto max-w-3xl rounded-2xl bg-[#080c14] px-3 py-5 sm:px-5">
@@ -6848,6 +6848,7 @@ function setGamePreviews() {
 function resetGameForm() {
   editingGameId = null;
   ['gameName', 'gameLogo', 'gameBanner', 'gameDownload'].forEach((id) => { const el = $(id); if (el) el.value = ''; });
+  if ($('gamePaid')) $('gamePaid').checked = false;
   if ($('gameTeamSize')) $('gameTeamSize').value = '';
   if ($('gameScoringMode')) $('gameScoringMode').value = 'none';
   syncGameModeHints();
@@ -6890,6 +6891,7 @@ function editGame(id) {
   $('gameLogo').value = g.logo_url || '';
   $('gameBanner').value = g.banner_url || '';
   if ($('gameDownload')) $('gameDownload').value = g.download_url || '';
+  if ($('gamePaid')) $('gamePaid').checked = Boolean(g.is_paid);
   const submit = $('gameSubmit');
   if (submit) submit.textContent = 'Enregistrer les modifications';
   $('gameCancel')?.classList.remove('hidden');
@@ -6988,6 +6990,7 @@ async function saveGame() {
     logo_url: safeUrl($('gameLogo').value) || null,
     banner_url: safeUrl($('gameBanner').value) || null,
     download_url: safeUrl($('gameDownload')?.value) || null,
+    is_paid: Boolean($('gamePaid')?.checked),
     tournament_id: gameTournamentId || null
   };
   if (!payload.tournament_id) { notify('Choisis d’abord le tournoi de ce jeu.', true); return; }
