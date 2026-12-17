@@ -13,7 +13,7 @@ alter table public.nvg_tournament_players add column if not exists payment_sourc
 
 create table if not exists public.nvg_tournament_tickets (
   id uuid primary key default gen_random_uuid(),
-  tournament_id uuid references public.nvg_tournaments(id),
+  tournament_id uuid references public.nvg_tournaments(id) on delete cascade,
   weez_event_id text not null,
   barcode text not null,
   ticket_ref text,
