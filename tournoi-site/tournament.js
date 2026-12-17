@@ -2844,7 +2844,7 @@ function ficheInfoBlock(t) {
 function seatPair(start) {
   return {
     top: [0, 1, 2].map((i) => String(start + i)),
-    bottom: [3, 4, 5].map((i) => String(start + 3 + i))
+    bottom: [3, 4, 5].map((i) => String(start + i))
   };
 }
 const SEAT_PLAN_LEFT = [0, 1, 2, 3, 4].map((index) => {
@@ -2955,16 +2955,14 @@ function seatCell(tournamentId, code, meters = 5, mode = 'claim') {
 
 function seatDouble(tournamentId, block, keepScale, mode) {
   const sideLeft = block.extraSide === 'left';
-  const hasSide = Boolean(block.extra) || keepScale || sideLeft;
-  const columns = !hasSide ? '5fr 5fr 5fr' : (sideLeft ? '3fr 5fr 5fr 5fr' : '5fr 5fr 5fr 3fr');
-  const shift = sideLeft && hasSide ? 1 : 0;
-  const placed = (code, column, row) => `<div style="grid-column:${column};grid-row:${row};min-width:0">${seatCell(tournamentId, code, 5, mode)}</div>`;
-  const tops = block.top.map((code, index) => placed(code, index + 1 + shift, 1)).join('');
-  const bottoms = block.bottom.map((code, index) => placed(code, index + 1 + shift, 2)).join('');
-  const side = block.extra
-    ? `<div style="grid-column:${sideLeft ? 1 : 4};grid-row:1 / span 2;min-width:0">${seatCell(tournamentId, block.extra, 3, mode)}</div>`
+  const showSide = Boolean(block.extra) || keepScale || sideLeft;
+  const line = (codes) => `<div class="grid h-11 min-w-0 grid-cols-3 gap-px">${codes.map((code) => `<div class="h-full min-w-0 overflow-hidden">${seatCell(tournamentId, code, 5, mode)}</div>`).join('')}</div>`;
+  const tables = `<div class="flex min-w-0 flex-col gap-0.5">${line(block.top)}${line(block.bottom)}</div>`;
+  const side = showSide
+    ? `<div class="grid min-w-0">${block.extra ? seatCell(tournamentId, block.extra, 3, mode) : ''}</div>`
     : '';
-  return `<div class="grid w-full min-w-0" style="grid-template-columns:${columns};grid-template-rows:2.75rem 2.75rem;gap:2px 1px">${side}${tops}${bottoms}</div>`;
+  const columns = !showSide ? '1fr' : (sideLeft ? '3fr 15fr' : '15fr 3fr');
+  return `<div class="grid w-full min-w-0 items-stretch gap-px" style="grid-template-columns:${columns}">${sideLeft ? side + tables : tables + side}</div>`;
 }
 
 function seatZone(label) {
