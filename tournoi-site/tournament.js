@@ -5209,6 +5209,7 @@ function renderAdminGames() {
         <div class="flex shrink-0 items-center gap-1">
           ${safeUrl(g.banner_url) ? '<span class="text-[9px] text-emerald-400" title="Bannière enregistrée">bannière</span>' : ''}
           <button onclick="editGame('${g.id}')" class="rounded border border-[#1f293d] bg-white/5 px-2 py-1 text-[10px] font-bold text-gray-300 transition hover:bg-white/10">✏️</button>
+          <button onclick="deleteTournamentGame('${g.id}')" class="rounded border border-red-600/40 bg-red-600/20 px-2 py-1 text-[10px] font-bold text-red-400 transition hover:bg-red-600 hover:text-white">Supprimer</button>
         </div>
       </div>`).join('')
     : '<p class="text-gray-500">Aucun jeu enregistré.</p>';
@@ -6674,6 +6675,22 @@ function resetGameForm() {
 async function cancelGameEdit() {
   await purgePendingGameImages(editingGameId);
   resetGameForm();
+}
+
+async function deleteTournamentGame(id) {
+  const game = gameById(id);
+  if (!game) return;
+  if (!window.confirm(`Supprimer le jeu « ${game.name} » ? Les tournois qui l’utilisent restent, sans ce jeu.`)) return;
+  const { error } = await supabaseClient.from('nvg_tournament_games').delete().eq('id', id);
+  if (error) { notify('Erreur : ' + error.message, true); return; }
+  const logo = gameImagePathFromUrl(game.logo_url);
+  const banner = gameImagePathFromUrl(game.banner_url);
+  games = games.filter((item) => item.id !== id);
+  if (logo && !gameImagePathInUse(logo)) removeGameImage(logo);
+  if (banner && banner !== logo && !gameImagePathInUse(banner)) removeGameImage(banner);
+  if (editingGameId === id) resetGameForm();
+  renderAdminGames();
+  notify('Jeu supprimé.');
 }
 
 function editGame(id) {
