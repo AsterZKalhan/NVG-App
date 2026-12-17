@@ -2858,6 +2858,7 @@ const SEAT_PLAN_RIGHT = [
 const SEAT_CODES = new Set([...Array(48)].map((_, i) => String(i + 1)));
 
 let seatClaims = [];
+let pendingSeatCode = null;
 
 function seatPlanBlock(t) {
   return `<div id="ficheSeatPlan" class="space-y-3 rounded-xl border border-[#1f293d] bg-[#07090e] p-3">
@@ -2910,7 +2911,7 @@ function seatTitle(code) {
   return `SLOT TEAM ${code}`;
 }
 
-function seatCell(tournamentId, code, meters = 5) {
+function seatCell(tournamentId, code, meters = 5, mode = 'claim') {
   const claim = seatClaimFor(code);
   const team = claim?.nvg_tournament_teams;
   const label = team?.name ? (team.tag ? `${team.name} [${team.tag}]` : team.name) : '';
@@ -2926,29 +2927,31 @@ function seatCell(tournamentId, code, meters = 5) {
       </span>
     </div>`;
   }
-  const face = `<span class="text-[8px] font-black uppercase tracking-wider text-emerald-200/80">${escapeHtml(seatTitle(code))}</span><span class="text-[10px] font-bold">Disponible</span>`;
-  const look = `flex ${shape} flex-col items-center justify-center overflow-hidden rounded-sm border border-emerald-500/50 bg-emerald-500/15 px-0.5 text-center leading-none text-emerald-300`;
+  const chosen = mode === 'pick' && pendingSeatCode === code;
+  const face = `<span class="text-[8px] font-black uppercase tracking-wider ${chosen ? 'text-amber-200' : 'text-emerald-200/80'}">${escapeHtml(seatTitle(code))}</span><span class="text-[10px] font-bold">${chosen ? 'Choisi' : 'Disponible'}</span>`;
+  const look = `flex ${shape} flex-col items-center justify-center overflow-hidden rounded-sm border px-0.5 text-center leading-none ${chosen ? 'border-amber-400 bg-amber-500/25 text-amber-200 ring-2 ring-amber-400' : 'border-emerald-500/50 bg-emerald-500/15 text-emerald-300'}`;
   if (seatSelectable(tournamentId)) {
-    return `<button type="button" onclick="claimSeat('${tournamentId}','${code}')" class="${look} transition hover:bg-emerald-500/25"${ratio}>${face}</button>`;
+    const action = mode === 'pick' ? `selectManageSeat('${tournamentId}','${code}')` : `claimSeat('${tournamentId}','${code}')`;
+    return `<button type="button" onclick="${action}" class="${look} transition hover:bg-emerald-500/25"${ratio}>${face}</button>`;
   }
   return `<div class="${look}"${ratio}>${face}</div>`;
 }
 
-function seatLine(tournamentId, codes) {
-  return `<div class="flex gap-px">${codes.map((code) => `<div class="min-w-0" style="flex:5 1 0">${seatCell(tournamentId, code, 5)}</div>`).join('')}</div>`;
+function seatLine(tournamentId, codes, mode) {
+  return `<div class="flex gap-px">${codes.map((code) => `<div class="min-w-0" style="flex:5 1 0">${seatCell(tournamentId, code, 5, mode)}</div>`).join('')}</div>`;
 }
 
-function seatDouble(tournamentId, block, keepScale) {
+function seatDouble(tournamentId, block, keepScale, mode) {
   const piece = block.extra
-    ? `<div class="min-w-0 self-stretch" style="flex:3 1 0">${seatCell(tournamentId, block.extra, 3)}</div>`
+    ? `<div class="min-w-0 self-stretch" style="flex:3 1 0">${seatCell(tournamentId, block.extra, 3, mode)}</div>`
     : ((keepScale || block.extraSide === 'left') ? '<div style="flex:3 1 0"></div>' : '');
   const before = block.extraSide === 'left' ? piece : '';
   const after = block.extraSide === 'left' ? '' : piece;
   return `<div class="flex w-full items-stretch gap-px">
     ${before}
     <div class="flex min-w-0 flex-col" style="flex:15 1 0;gap:2px">
-      ${seatLine(tournamentId, block.top)}
-      ${seatLine(tournamentId, block.bottom)}
+      ${seatLine(tournamentId, block.top, mode)}
+      ${seatLine(tournamentId, block.bottom, mode)}
     </div>
     ${after}
   </div>`;
@@ -2958,15 +2961,11 @@ function seatZone(label) {
   return `<div class="flex h-full items-center justify-center rounded-sm border border-[#1f293d] bg-black px-2 text-center text-[10px] font-black uppercase tracking-wider text-gray-300">${label}</div>`;
 }
 
-function paintSeatPlan(tournamentId) {
-  const hint = $('ficheSeatHint');
-  if (hint) hint.textContent = seatPlanHint(tournamentId);
-  const grid = $('ficheSeatGrid');
-  if (!grid || grid.dataset.tournament !== tournamentId) return;
-  const left = SEAT_PLAN_LEFT.map((block, index) => `<div style="grid-column:1;grid-row:${index + 1}">${seatDouble(tournamentId, block, true)}</div>`);
-  const rightTop = seatDouble(tournamentId, SEAT_PLAN_RIGHT[0], false);
-  const rightBottom = seatDouble(tournamentId, SEAT_PLAN_RIGHT[1], false);
-  grid.innerHTML = `<div class="grid items-stretch" style="grid-template-columns:18fr 3fr 18fr;row-gap:0.7rem">
+function seatGridHtml(tournamentId, mode) {
+  const left = SEAT_PLAN_LEFT.map((block, index) => `<div style="grid-column:1;grid-row:${index + 1}">${seatDouble(tournamentId, block, true, mode)}</div>`);
+  const rightTop = seatDouble(tournamentId, SEAT_PLAN_RIGHT[0], false, mode);
+  const rightBottom = seatDouble(tournamentId, SEAT_PLAN_RIGHT[1], false, mode);
+  return `<div class="grid items-stretch" style="grid-template-columns:18fr 3fr 18fr;row-gap:0.7rem">
     ${left.join('')}
     <div style="grid-column:3;grid-row:1">${seatZone('Coin repos')}</div>
     <div style="grid-column:3;grid-row:2">${rightTop}</div>
@@ -2976,14 +2975,38 @@ function paintSeatPlan(tournamentId) {
   <p class="mt-3 text-[10px] text-gray-500">42 slots de 5 m et 6 slots de 3 m · ${seatClaims.length} réservée${seatClaims.length > 1 ? 's' : ''}</p>`;
 }
 
+function paintSeatPlan(tournamentId) {
+  const hint = $('ficheSeatHint');
+  if (hint) hint.textContent = seatPlanHint(tournamentId);
+  const fiche = $('ficheSeatGrid');
+  if (fiche?.dataset.tournament === tournamentId) fiche.innerHTML = seatGridHtml(tournamentId, 'claim');
+  const manage = $('manageSeatGrid');
+  if (manage?.dataset.tournament === tournamentId) manage.innerHTML = seatGridHtml(tournamentId, 'pick');
+}
+
 async function loadSeatPlan(tournamentId) {
   paintSeatPlan(tournamentId);
   const { data, error } = await supabaseClient.from('nvg_tournament_seats')
     .select('code, team_id, nvg_tournament_teams(name, tag, logo_url)')
     .eq('tournament_id', tournamentId);
-  if (error || $('ficheSeatGrid')?.dataset.tournament !== tournamentId) return;
+  const stillOpen = $('ficheSeatGrid')?.dataset.tournament === tournamentId
+    || $('manageSeatGrid')?.dataset.tournament === tournamentId;
+  if (error || !stillOpen) return;
   seatClaims = data || [];
   paintSeatPlan(tournamentId);
+}
+
+function selectManageSeat(tournamentId, code) {
+  if (!SEAT_CODES.has(code) || seatClaimFor(code) || !seatSelectable(tournamentId)) return;
+  pendingSeatCode = code;
+  const choice = $('manageSeatChoice');
+  if (choice) choice.textContent = `Slot choisi : ${seatTitle(code)}`;
+  paintSeatPlan(tournamentId);
+}
+
+async function confirmManageSeat(tournamentId) {
+  if (!pendingSeatCode) { notify('Choisis d’abord un slot sur le plan.', true); return; }
+  await claimSeat(tournamentId, pendingSeatCode);
 }
 
 async function claimSeat(tournamentId, code) {
@@ -2993,7 +3016,9 @@ async function claimSeat(tournamentId, code) {
     const { error } = await supabaseClient.rpc('nvg_tournament_claim_seat', { p_tournament: tournamentId, p_code: code });
     if (error) throw new Error(error.message);
     notify('Table réservée pour ton équipe.');
+    pendingSeatCode = null;
     await loadSeatPlan(tournamentId);
+    if (manageTournamentId === tournamentId) await loadMember();
   } catch (err) {
     notify(err.message || 'Réservation impossible.', true);
   }
@@ -4569,6 +4594,20 @@ function renderManage() {
   }
   sections.push(manageSection(isTeam ? '4 · Inscription et paiement' : '2 · Inscription et paiement', `${regBody}${paymentActions(t.id)}`));
 
+  const placedSeat = team ? seatClaims.find((row) => row.team_id === team.id) : null;
+  if (isTeam && isCaptain && team && reg?.status === 'confirmed' && teamPresencePaid(team)) {
+    sections.push(manageSection('5 · Placement dans la salle', `
+      <p class="text-[11px] leading-relaxed text-gray-400">${placedSeat
+        ? `Ton équipe est placée sur ${escapeHtml(seatTitle(placedSeat.code))}.`
+        : 'Choisis un slot libre sur le plan, puis appuie sur Validé pour y poser ton équipe.'}</p>
+      <div id="manageSeatGrid" data-tournament="${t.id}"></div>
+      ${placedSeat ? '' : `<div class="flex flex-wrap items-center gap-2">
+        <p id="manageSeatChoice" class="text-[11px] font-bold text-amber-300">${pendingSeatCode ? `Slot choisi : ${escapeHtml(seatTitle(pendingSeatCode))}` : 'Aucun slot choisi.'}</p>
+        <button type="button" onclick="confirmManageSeat('${t.id}')" class="rounded-lg bg-emerald-500 px-3 py-2 text-[11px] font-black text-black transition hover:bg-emerald-400">Validé</button>
+      </div>`}
+    `));
+  }
+
   box.innerHTML = `
     <div class="flex items-start gap-3">
       <div class="min-w-0 flex-1">
@@ -4577,6 +4616,7 @@ function renderManage() {
       </div>
     </div>
     ${sections.join('')}`;
+  if ($('manageSeatGrid')) loadSeatPlan(t.id);
 }
 
 // Identité requise pour rejoindre un évènement ou une équipe.
