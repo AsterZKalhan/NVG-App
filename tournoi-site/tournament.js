@@ -4595,7 +4595,21 @@ function playerIsAdmin(player) {
 function playerGrade(player) {
   if (playerIsAdmin(player)) return 'admin';
   if (player?.rank === 'Bénévole' || player?.account_kind === 'volunteer') return 'benevole';
+  if (player?.rank === 'Viking Gamer') return 'gamer';
   return 'joueur';
+}
+
+function playerListTab(player) {
+  const grade = playerGrade(player);
+  return grade === 'admin' || grade === 'benevole' ? grade : 'joueur';
+}
+
+function playerGradeLabel(player) {
+  const grade = playerGrade(player);
+  if (grade === 'admin') return 'ADMIN';
+  if (grade === 'benevole') return 'BÉNÉVOLE';
+  if (grade === 'gamer') return 'VIKING GAMER';
+  return 'JOUEUR';
 }
 
 function setPlayerGradeTab(tab) {
@@ -4611,7 +4625,7 @@ function renderAdminPlayers() {
     button.classList.toggle('active', button.dataset.playerTab === playerGradeTab);
   });
   const list = adminPlayers.filter((p) => {
-    if (playerGrade(p) !== playerGradeTab) return false;
+    if (playerListTab(p) !== playerGradeTab) return false;
     if (!term) return true;
     const haystack = [p.name, p.email, p.first_name, p.last_name].filter(Boolean).join(' ').toLowerCase();
     return haystack.includes(term);
@@ -4635,7 +4649,7 @@ function renderAdminPlayers() {
             </dl>
           </details>
           <div class="flex shrink-0 items-center gap-2">
-            <span class="rounded border px-1.5 py-0.5 text-[9px] font-black tracking-wide ${playerGrade(p) === 'admin' ? 'border-red-500/40 bg-red-600/15 text-red-300' : playerGrade(p) === 'benevole' ? 'border-amber-500/40 bg-amber-500/15 text-amber-300' : 'border-[#1f293d] bg-white/5 text-gray-400'}">${playerGrade(p) === 'admin' ? 'ADMIN' : playerGrade(p) === 'benevole' ? 'BÉNÉVOLE' : 'JOUEUR'}</span>
+            <span class="rounded border px-1.5 py-0.5 text-[9px] font-black tracking-wide ${playerGrade(p) === 'admin' ? 'border-red-500/40 bg-red-600/15 text-red-300' : playerGrade(p) === 'benevole' ? 'border-amber-500/40 bg-amber-500/15 text-amber-300' : playerGrade(p) === 'gamer' ? 'border-sky-500/40 bg-sky-500/15 text-sky-300' : 'border-[#1f293d] bg-white/5 text-gray-400'}">${playerGradeLabel(p)}</span>
             <span class="text-[10px] text-gray-400">${count} inscription(s)</span>
             <button onclick="editPlayer('${p.id}')" class="rounded-lg border border-[#1f293d] bg-white/5 px-2 py-1 text-[10px] font-bold text-gray-300 transition hover:bg-white/10">✏️ Modifier</button>
           </div>
@@ -4688,6 +4702,9 @@ async function savePlayer() {
     } else if (grade === 'benevole') {
       patch.role = 'Membre';
       patch.rank = 'Bénévole';
+    } else if (grade === 'gamer') {
+      patch.role = 'Membre';
+      patch.rank = 'Viking Gamer';
     } else {
       patch.role = 'Membre';
       patch.rank = 'Petit Viking';
@@ -6737,7 +6754,7 @@ $('signupForm').addEventListener('submit', async (event) => {
       email,
       password,
       options: {
-        data: { name, first_name: firstName, last_name: lastName, birth_date: birthDate },
+        data: { name, first_name: firstName, last_name: lastName, birth_date: birthDate, signup_site: 'tournament' },
         emailRedirectTo: `${TOURNAMENT_SITE_URL}/?tab=account&confirmed=1`
       }
     });

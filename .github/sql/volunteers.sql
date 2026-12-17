@@ -106,7 +106,11 @@ begin
                                 first_name, last_name, birth_date, account_kind)
   values (new.id::text,
           coalesce(new.raw_user_meta_data->>'name', split_part(new.email, '@', 1)),
-          new.email, 'Membre', case when v_kind = 'volunteer' then 'Bénévole' else 'Petit Viking' end, false, '',
+          new.email, 'Membre', case
+            when v_kind = 'volunteer' then 'Bénévole'
+            when new.raw_user_meta_data->>'signup_site' = 'tournament' then 'Viking Gamer'
+            else 'Petit Viking'
+          end, false, '',
           nullif(trim(new.raw_user_meta_data->>'first_name'), ''),
           nullif(trim(new.raw_user_meta_data->>'last_name'), ''),
           v_birth,
