@@ -2786,17 +2786,21 @@ function ficheInfoBlock(t) {
   </div>`;
 }
 
-// Plan de la salle : mêmes zones que l'ancienne Virtual Lan (côté gauche,
-// coin repos, côté droit, carré admin). Chaque case est une table de 5.
-const SEAT_PLAN_LEFT = [1, 2, 3, 4, 5].map((n) => ({
-  title: `Rangée ${n}`,
-  rows: [0, 1].map((line) => [1, 2, 3].map((col) => `A${(n - 1) * 6 + line * 3 + col}`))
-}));
-const SEAT_PLAN_RIGHT = [
-  { title: 'Rangée 6', rows: [['B1', 'B2', 'B3'], ['B4', 'B5', 'B6']] },
-  { title: 'Rangée 7', rows: [['C1', 'C2', 'C3'], ['C4', 'C5', 'C6']] }
-];
-const SEAT_CODES = new Set(SEAT_PLAN_LEFT.flatMap((block) => block.rows.flat()).concat(SEAT_PLAN_RIGHT.flatMap((block) => block.rows.flat())));
+// Plan repris du dessin : 5 blocs de 2×3 à gauche, coin repos,
+// 2 blocs de 2×3 à droite, carré admin. Numérotation de haut en bas.
+function seatBlock(start, lines = 2, cols = 3) {
+  const rows = [];
+  let n = start;
+  for (let line = 0; line < lines; line += 1) {
+    const row = [];
+    for (let col = 0; col < cols; col += 1) row.push(String(n++));
+    rows.push(row);
+  }
+  return rows;
+}
+const SEAT_PLAN_LEFT = [1, 7, 13, 19, 25].map((start) => seatBlock(start));
+const SEAT_PLAN_RIGHT = [31, 37].map((start) => seatBlock(start));
+const SEAT_CODES = new Set([...Array(42)].map((_, i) => String(i + 1)));
 
 let seatClaims = [];
 
@@ -2814,19 +2818,27 @@ function seatClaimFor(code) {
   return seatClaims.find((row) => row.code === code) || null;
 }
 
+function seatTitle(code) {
+  return `SLOT TEAM ${code}`;
+}
+
 function seatCell(tournamentId, code) {
   const claim = seatClaimFor(code);
   const team = claim?.nvg_tournament_teams;
   const label = team?.name ? (team.tag ? `${team.name} [${team.tag}]` : team.name) : '';
   if (claim) {
-    return `<div class="flex min-h-[3.25rem] flex-col items-center justify-center rounded-lg border border-amber-500/40 bg-amber-500/15 px-1 py-1 text-center" title="${escapeHtml(label)}">
-      <span class="text-[9px] font-black uppercase tracking-wider text-amber-300">${escapeHtml(code)}</span>
-      <span class="w-full truncate text-[10px] font-bold text-white">${escapeHtml(label || 'Réservée')}</span>
+    const logo = safeUrl(team?.logo_url) || './Logos/no-logo.jpeg';
+    return `<div class="flex min-h-[3.4rem] items-center gap-1.5 rounded-lg border border-[#2a3750] bg-[#0b0f17] px-1.5 py-1" title="${escapeHtml(label)}">
+      <img src="${logo}" alt="" class="h-7 w-7 shrink-0 rounded object-cover">
+      <span class="min-w-0 text-left">
+        <span class="block text-[8px] font-black uppercase tracking-wider text-gray-500">${escapeHtml(seatTitle(code))}</span>
+        <span class="block truncate text-[10px] font-bold text-white">${escapeHtml(label || 'Équipe')}</span>
+      </span>
     </div>`;
   }
-  return `<button type="button" onclick="claimSeat('${tournamentId}','${code}')" class="flex min-h-[3.25rem] flex-col items-center justify-center rounded-lg border border-[#2a3750] bg-[#0b0f17] px-1 py-1 text-center transition hover:border-amber-500/50 hover:bg-amber-500/10">
-    <span class="text-[9px] font-black uppercase tracking-wider text-gray-500">${escapeHtml(code)}</span>
-    <span class="text-[10px] font-bold text-gray-300">Libre</span>
+  return `<button type="button" onclick="claimSeat('${tournamentId}','${code}')" class="flex min-h-[3.4rem] flex-col items-center justify-center rounded-lg border border-emerald-500/50 bg-emerald-500/15 px-1 py-1 text-center transition hover:bg-emerald-500/25">
+    <span class="text-[8px] font-black uppercase tracking-wider text-emerald-200/80">${escapeHtml(seatTitle(code))}</span>
+    <span class="text-[10px] font-bold text-emerald-300">Disponible</span>
   </button>`;
 }
 
@@ -2837,20 +2849,14 @@ function seatRows(tournamentId, rows) {
 function paintSeatPlan(tournamentId) {
   const grid = $('ficheSeatGrid');
   if (!grid || grid.dataset.tournament !== tournamentId) return;
-  const left = SEAT_PLAN_LEFT.map((block) => `<div class="space-y-1.5">
-    <p class="text-[9px] font-black uppercase tracking-wider text-gray-500">${block.title}</p>
-    ${seatRows(tournamentId, block.rows)}
-  </div>`).join('');
-  const right = SEAT_PLAN_RIGHT.map((block) => `<div class="space-y-1.5">
-    <p class="text-[9px] font-black uppercase tracking-wider text-gray-500">${block.title}</p>
-    ${seatRows(tournamentId, block.rows)}
-  </div>`).join('');
-  grid.innerHTML = `<div class="grid gap-4 lg:grid-cols-2">
+  const left = SEAT_PLAN_LEFT.map((rows) => `<div class="space-y-1">${seatRows(tournamentId, rows)}</div>`).join('');
+  const right = SEAT_PLAN_RIGHT.map((rows) => `<div class="space-y-1">${seatRows(tournamentId, rows)}</div>`).join('');
+  grid.innerHTML = `<div class="grid items-stretch gap-4 lg:grid-cols-2">
     <div class="space-y-3">${left}</div>
-    <div class="space-y-3">
+    <div class="flex flex-col gap-3">
       <div class="rounded-lg border border-[#1f293d] bg-black px-3 py-3 text-center text-[10px] font-black uppercase tracking-wider text-gray-300">Coin repos</div>
       ${right}
-      <div class="rounded-lg border border-[#1f293d] bg-black px-3 py-4 text-center text-[10px] font-black uppercase tracking-wider text-gray-300">Carré admin</div>
+      <div class="flex min-h-[6.5rem] flex-1 items-center justify-center rounded-lg border border-[#1f293d] bg-black px-3 py-4 text-center text-[10px] font-black uppercase tracking-wider text-gray-300">Carré admin</div>
     </div>
   </div>
   <p class="text-[10px] text-gray-500">${SEAT_CODES.size} tables de 5 · ${seatClaims.length} réservée${seatClaims.length > 1 ? 's' : ''}</p>`;
@@ -2859,7 +2865,7 @@ function paintSeatPlan(tournamentId) {
 async function loadSeatPlan(tournamentId) {
   paintSeatPlan(tournamentId);
   const { data, error } = await supabaseClient.from('nvg_tournament_seats')
-    .select('code, team_id, nvg_tournament_teams(name, tag)')
+    .select('code, team_id, nvg_tournament_teams(name, tag, logo_url)')
     .eq('tournament_id', tournamentId);
   if (error || $('ficheSeatGrid')?.dataset.tournament !== tournamentId) return;
   seatClaims = data || [];

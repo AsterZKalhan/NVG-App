@@ -29,13 +29,7 @@ as $$
 declare
   v_uid text := auth.uid()::text;
   v_team uuid;
-  v_codes text[] := array[
-    'A1','A2','A3','A4','A5','A6','A7','A8','A9','A10','A11','A12',
-    'A13','A14','A15','A16','A17','A18','A19','A20','A21','A22','A23','A24',
-    'A25','A26','A27','A28','A29','A30',
-    'B1','B2','B3','B4','B5','B6',
-    'C1','C2','C3','C4','C5','C6'
-  ];
+  v_codes text[] := ARRAY(SELECT g::text FROM generate_series(1, 42) g);
 begin
   if v_uid is null then
     raise exception 'Connecte-toi pour réserver une table.';
