@@ -38,15 +38,13 @@ begin
     raise exception 'Cette table n''existe pas.';
   end if;
 
-  select m.team_id into v_team
-    from public.nvg_tournament_team_members m
-    join public.nvg_tournament_teams t on t.id = m.team_id
+  select t.id into v_team
+    from public.nvg_tournament_teams t
    where t.tournament_id = p_tournament
-     and m.user_id = v_uid
-   order by (m.role = 'captain') desc
+     and t.captain_id = v_uid
    limit 1;
   if v_team is null then
-    raise exception 'Rejoins une équipe de ce tournoi avant de réserver.';
+    raise exception 'Seul le capitaine peut réserver la table.';
   end if;
   if exists (
     select 1 from public.nvg_tournament_seats

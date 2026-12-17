@@ -960,12 +960,12 @@ function openTournamentDetails(id, options = {}) {
       <div class="flex gap-1 border-b border-[#1f293d]">
         <button id="ficheTabInfo" type="button" onclick="setFicheTab('info')" class="-mb-px border-b-2 border-amber-500 px-4 py-2 text-[11px] font-black uppercase tracking-wider text-amber-300 transition">ℹ️ Informations</button>
         <button id="ficheTabRoster" type="button" onclick="setFicheTab('roster')" class="-mb-px border-b-2 border-transparent px-4 py-2 text-[11px] font-black uppercase tracking-wider text-gray-400 transition hover:text-white">👥 Liste des inscrits</button>
+        ${t.mode === 'team' ? '<button id="ficheTabPlan" type="button" onclick="setFicheTab(\'plan\')" class="-mb-px border-b-2 border-transparent px-4 py-2 text-[11px] font-black uppercase tracking-wider text-gray-400 transition hover:text-white">🗺️ Plan de la salle</button>' : ''}
         <button id="ficheTabFollow" type="button" onclick="setFicheTab('follow')" class="-mb-px border-b-2 border-transparent px-4 py-2 text-[11px] font-black uppercase tracking-wider text-gray-400 transition hover:text-white">📺 Suivi du tournoi en direct</button>
       </div>
 
       <div id="ficheInfo" class="space-y-5">
       ${ficheInfoBlock(t)}
-      ${t.mode === 'team' ? seatPlanBlock(t) : ''}
       ${bo9FormatBlock(t)}
 
       ${t.rules ? `<div><h3 class="mb-1 text-xs font-black uppercase tracking-wider text-white">Règlement</h3><p class="whitespace-pre-line text-[11px] leading-relaxed text-gray-400">${escapeHtml(t.rules)}</p></div>` : ''}
@@ -979,6 +979,8 @@ function openTournamentDetails(id, options = {}) {
       </div>
 
       <div id="ficheRoster" class="hidden space-y-3"></div>
+
+      ${t.mode === 'team' ? `<div id="fichePlan" class="hidden">${seatPlanBlock(t)}</div>` : ''}
 
       <div id="ficheFollow" class="hidden space-y-5">
         ${bo9CompetitionBlock(t)}
@@ -2812,9 +2814,42 @@ function seatPlanBlock(t) {
     <div>
       <h3 class="text-xs font-black uppercase tracking-wider text-white">Plan de salle</h3>
       <p class="mt-1 text-[11px] leading-relaxed text-gray-400">Chaque case verte fait 5 m, soit une équipe de 5. Les slots plus courts font 3 m : deux tables face à face. Le coin repos et le carré admin font la longueur de trois slots plus ce bloc de 3 m. Ils ne se réservent pas.</p>
+      <p id="ficheSeatHint" class="mt-2 text-[11px] leading-relaxed text-gray-300"></p>
     </div>
     <div id="ficheSeatGrid" data-tournament="${t.id}"></div>
   </div>`;
+}
+
+function mySeatTeam(tournamentId) {
+  return myTeams.find((team) => team.tournament_id === tournamentId) || null;
+}
+
+function teamPresencePaid(team) {
+  if (!team) return false;
+  const payments = teamPayments.get(team.id);
+  if (payments && [...payments.values()].some((row) => row.payment_status === 'paid')) return true;
+  return myParticipations.some((row) => row.tournament_id === team.tournament_id && row.payment_status === 'paid');
+}
+
+function seatSelectable(tournamentId) {
+  const team = mySeatTeam(tournamentId);
+  if (!currentUser || !team || team.captain_id !== currentUser.id) return false;
+  if (seatClaims.some((row) => row.team_id === team.id)) return false;
+  return teamPresencePaid(team);
+}
+
+function seatPlanHint(tournamentId) {
+  const team = mySeatTeam(tournamentId);
+  const mine = team ? seatClaims.find((row) => row.team_id === team.id) : null;
+  if (mine) return `Ton équipe est placée sur ${seatTitle(mine.code)}.`;
+  if (team && team.captain_id === currentUser?.id && teamPresencePaid(team)) {
+    return 'Présence validée. Choisis une case Disponible pour réserver la table de ton équipe.';
+  }
+  if (team && team.captain_id === currentUser?.id) {
+    return 'Le bouton de réservation apparaît pour le capitaine une fois la présence de l’équipe validée.';
+  }
+  if (team) return 'Seul le capitaine peut réserver la table, une fois la présence validée.';
+  return 'Le plan est visible par tous. Le capitaine réserve la table une fois la présence de l’équipe validée.';
 }
 
 function seatClaimFor(code) {
@@ -2841,10 +2876,12 @@ function seatCell(tournamentId, code, meters = 5) {
       </span>
     </div>`;
   }
-  return `<button type="button" onclick="claimSeat('${tournamentId}','${code}')" class="flex ${shape} flex-col items-center justify-center overflow-hidden rounded-sm border border-emerald-500/50 bg-emerald-500/15 px-0.5 text-center leading-none text-emerald-300 transition hover:bg-emerald-500/25"${ratio}>
-    <span class="text-[8px] font-black uppercase tracking-wider text-emerald-200/80">${escapeHtml(seatTitle(code))}</span>
-    <span class="text-[10px] font-bold">Disponible</span>
-  </button>`;
+  const face = `<span class="text-[8px] font-black uppercase tracking-wider text-emerald-200/80">${escapeHtml(seatTitle(code))}</span><span class="text-[10px] font-bold">Disponible</span>`;
+  const look = `flex ${shape} flex-col items-center justify-center overflow-hidden rounded-sm border border-emerald-500/50 bg-emerald-500/15 px-0.5 text-center leading-none text-emerald-300`;
+  if (seatSelectable(tournamentId)) {
+    return `<button type="button" onclick="claimSeat('${tournamentId}','${code}')" class="${look} transition hover:bg-emerald-500/25"${ratio}>${face}</button>`;
+  }
+  return `<div class="${look}"${ratio}>${face}</div>`;
 }
 
 function seatLine(tournamentId, codes) {
@@ -2872,6 +2909,8 @@ function seatZone(label) {
 }
 
 function paintSeatPlan(tournamentId) {
+  const hint = $('ficheSeatHint');
+  if (hint) hint.textContent = seatPlanHint(tournamentId);
   const grid = $('ficheSeatGrid');
   if (!grid || grid.dataset.tournament !== tournamentId) return;
   const left = SEAT_PLAN_LEFT.map((block, index) => `<div style="grid-column:1;grid-row:${index + 1}">${seatDouble(tournamentId, block, true)}</div>`);
@@ -2915,9 +2954,9 @@ let ficheRosterLoadedFor = null;
 let viewingFicheTournamentId = null;
 
 function setFicheTab(name) {
-  const panes = { info: 'ficheInfo', roster: 'ficheRoster', follow: 'ficheFollow' };
+  const panes = { info: 'ficheInfo', roster: 'ficheRoster', plan: 'fichePlan', follow: 'ficheFollow' };
   Object.entries(panes).forEach(([key, id]) => $(id)?.classList.toggle('hidden', key !== name));
-  Object.entries({ info: 'ficheTabInfo', roster: 'ficheTabRoster', follow: 'ficheTabFollow' }).forEach(([key, id]) => {
+  Object.entries({ info: 'ficheTabInfo', roster: 'ficheTabRoster', plan: 'ficheTabPlan', follow: 'ficheTabFollow' }).forEach(([key, id]) => {
     const btn = $(id);
     if (!btn) return;
     const active = key === name;
@@ -2927,6 +2966,7 @@ function setFicheTab(name) {
     btn.classList.toggle('text-gray-400', !active);
   });
   if (name === 'roster') loadFicheRoster(viewingFicheTournamentId);
+  if (name === 'plan' && viewingFicheTournamentId) loadSeatPlan(viewingFicheTournamentId);
 }
 
 // Ordre d'affichage des équipes et inscriptions : confirmées, puis préinscrites,
