@@ -148,9 +148,7 @@ begin
   if exists (
     select 1 from public.nvg_tournament_players
     where tournament_id = p_tournament and user_id = v_uid and payment_status = 'paid'
-  ) and (
-    select count(*) from public.nvg_tournament_team_members where team_id = v_team
-  ) >= coalesce(v_t.team_min, 1) then
+  ) then
     perform public.nvg_tournament_register_team(v_team, null);
   end if;
 

@@ -617,17 +617,34 @@ begin
   if v_t.registration_closes_at is not null and now() > v_t.registration_closes_at and not v_returning then
     raise exception 'les inscriptions sont fermées';
   end if;
+  select exists (
+    select 1
+    from public.nvg_tournament_team_members m
+    join public.nvg_tournament_players p
+      on p.tournament_id = v_t.id and p.user_id = m.user_id
+    where m.team_id = p_team and p.payment_status = 'paid'
+  ) into v_paid;
+
   if exists (
     select 1 from public.nvg_tournament_registrations
     where tournament_id = v_t.id and team_id = p_team and status <> 'cancelled'
   ) then
-    raise exception 'cette équipe est déjà inscrite';
+    if v_paid then
+      update public.nvg_tournament_registrations
+      set status = 'confirmed', updated_at = now()
+      where tournament_id = v_t.id and team_id = p_team and status = 'pending';
+    end if;
+    select id into v_reg
+    from public.nvg_tournament_registrations
+    where tournament_id = v_t.id and team_id = p_team and status <> 'cancelled'
+    limit 1;
+    return v_reg;
   end if;
 
   select count(*) into v_count
   from public.nvg_tournament_team_members
   where team_id = p_team;
-  if v_count < v_t.team_min then
+  if v_count < v_t.team_min and not v_paid then
     raise exception 'équipe incomplète : % joueur(s) minimum', v_t.team_min;
   end if;
   if v_count > v_t.team_max then
@@ -642,14 +659,6 @@ begin
       raise exception 'tournoi complet';
     end if;
   end if;
-
-  select exists (
-    select 1
-    from public.nvg_tournament_team_members m
-    join public.nvg_tournament_players p
-      on p.tournament_id = v_t.id and p.user_id = m.user_id
-    where m.team_id = p_team and p.payment_status = 'paid'
-  ) into v_paid;
 
   insert into public.nvg_tournament_registrations
     (tournament_id, user_id, team_id, status, platform_id, payment_status)

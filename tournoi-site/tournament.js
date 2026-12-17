@@ -31,6 +31,7 @@ let myParticipations = [];
 // Paiement du billet de chaque joueur des équipes de l'utilisateur (RPC dédiée).
 let teamPayments = new Map();
 let manageTournamentId = null;
+let manageRefreshTimer = null;
 let adminRegs = [];
 let adminPlayers = [];
 let editingPlayerId = null;
@@ -4316,8 +4317,57 @@ function copyText(text) {
 
 // --- Espace membre ---
 
-async function loadMember() {
+function manageStateKey() {
+  if (!manageTournamentId || !currentUser) return '';
+  const team = myTeams.find((item) => item.tournament_id === manageTournamentId);
+  const reg = myRegistrations.find((row) => row.tournament_id === manageTournamentId && row.status !== 'cancelled' && (team ? row.team_id === team.id : row.user_id === currentUser.id));
+  const members = team?.nvg_tournament_team_members?.length || 0;
+  const seat = team ? (seatClaims.find((row) => row.team_id === team.id)?.code || '') : '';
+  return [team?.id || '', members, reg?.status || '', paidFlag(team), seat].join('|');
+}
+
+function paidFlag(team) {
+  if (!team) return '0';
+  return teamPresencePaid(team) ? '1' : '0';
+}
+
+async function syncCaptainRegistration() {
+  if (!manageTournamentId || !currentUser) return false;
+  const team = myTeams.find((item) => item.tournament_id === manageTournamentId && item.captain_id === currentUser.id);
+  if (!team || !teamPresencePaid(team)) return false;
+  const reg = myRegistrations.find((row) => row.team_id === team.id && row.status !== 'cancelled');
+  if (reg?.status === 'confirmed') return false;
+  try {
+    await rpc('nvg_tournament_register_team', { p_team: team.id, p_platform: null });
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
+function stopManageRefresh() {
+  if (manageRefreshTimer) clearInterval(manageRefreshTimer);
+  manageRefreshTimer = null;
+}
+
+function startManageRefresh() {
+  stopManageRefresh();
+  manageRefreshTimer = setInterval(() => { refreshManageLive(); }, 5000);
+}
+
+async function refreshManageLive() {
+  const modal = $('manageModal');
+  if (!manageTournamentId || !modal || modal.classList.contains('hidden')) {
+    stopManageRefresh();
+    return;
+  }
+  await loadMember({ quiet: true });
+  if (await syncCaptainRegistration()) await Promise.all([loadPublic(), loadMember()]);
+}
+
+async function loadMember(options = {}) {
   if (!currentUser) return;
+  const previousKey = options.quiet ? manageStateKey() : '';
   const [teams, regs, parts] = await Promise.all([
     supabaseClient.from('nvg_tournament_teams')
       .select('id,tournament_id,name,tag,logo_url,captain_id,invite_code,created_at,nvg_tournament_team_members(user_id,role,nvg_users(name,rank)),nvg_tournaments(name,mode,team_min,team_max,status)')
@@ -4351,6 +4401,7 @@ async function loadMember() {
       teamPayments.set(team.id, new Map((results[index] || []).map((row) => [row.user_id, row])));
     });
   }
+  if (options.quiet && manageStateKey() === previousKey) return;
   renderMyTeams();
   renderMyRegistrations();
   if (manageTournamentId) renderManage();
@@ -4492,10 +4543,12 @@ function openManage(tournamentId) {
   modal.classList.remove('hidden');
   modal.classList.add('flex');
   document.body.classList.add('overflow-hidden');
-  loadMember();
+  startManageRefresh();
+  refreshManageLive();
 }
 
 function closeManage() {
+  stopManageRefresh();
   manageTournamentId = null;
   const modal = $('manageModal');
   if (modal) {
@@ -4710,6 +4763,7 @@ async function createTeamFromManage(tournamentId) {
     });
     notify(`Équipe créée. Code : ${res.invite_code}`);
     await loadMember();
+    if (await syncCaptainRegistration()) await Promise.all([loadPublic(), loadMember()]);
   } catch (err) {
     notify('Erreur : ' + err.message, true);
   }
