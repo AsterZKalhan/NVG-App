@@ -22,6 +22,34 @@ const SLOTS = [
   { id: 'soir', label: 'Soir' }
 ];
 
+const DEPARTMENTS = [
+  ['01', 'Ain'], ['02', 'Aisne'], ['03', 'Allier'], ['04', 'Alpes-de-Haute-Provence'],
+  ['05', 'Hautes-Alpes'], ['06', 'Alpes-Maritimes'], ['07', 'Ardèche'], ['08', 'Ardennes'],
+  ['09', 'Ariège'], ['10', 'Aube'], ['11', 'Aude'], ['12', 'Aveyron'],
+  ['13', 'Bouches-du-Rhône'], ['14', 'Calvados'], ['15', 'Cantal'], ['16', 'Charente'],
+  ['17', 'Charente-Maritime'], ['18', 'Cher'], ['19', 'Corrèze'], ['21', 'Côte-d\'Or'],
+  ['22', 'Côtes-d\'Armor'], ['23', 'Creuse'], ['24', 'Dordogne'], ['25', 'Doubs'],
+  ['26', 'Drôme'], ['27', 'Eure'], ['28', 'Eure-et-Loir'], ['29', 'Finistère'],
+  ['2A', 'Corse-du-Sud'], ['2B', 'Haute-Corse'], ['30', 'Gard'], ['31', 'Haute-Garonne'],
+  ['32', 'Gers'], ['33', 'Gironde'], ['34', 'Hérault'], ['35', 'Ille-et-Vilaine'],
+  ['36', 'Indre'], ['37', 'Indre-et-Loire'], ['38', 'Isère'], ['39', 'Jura'],
+  ['40', 'Landes'], ['41', 'Loir-et-Cher'], ['42', 'Loire'], ['43', 'Haute-Loire'],
+  ['44', 'Loire-Atlantique'], ['45', 'Loiret'], ['46', 'Lot'], ['47', 'Lot-et-Garonne'],
+  ['48', 'Lozère'], ['49', 'Maine-et-Loire'], ['50', 'Manche'], ['51', 'Marne'],
+  ['52', 'Haute-Marne'], ['53', 'Mayenne'], ['54', 'Meurthe-et-Moselle'], ['55', 'Meuse'],
+  ['56', 'Morbihan'], ['57', 'Moselle'], ['58', 'Nièvre'], ['59', 'Nord'],
+  ['60', 'Oise'], ['61', 'Orne'], ['62', 'Pas-de-Calais'], ['63', 'Puy-de-Dôme'],
+  ['64', 'Pyrénées-Atlantiques'], ['65', 'Hautes-Pyrénées'], ['66', 'Pyrénées-Orientales'], ['67', 'Bas-Rhin'],
+  ['68', 'Haut-Rhin'], ['69', 'Rhône'], ['70', 'Haute-Saône'], ['71', 'Saône-et-Loire'],
+  ['72', 'Sarthe'], ['73', 'Savoie'], ['74', 'Haute-Savoie'], ['75', 'Paris'],
+  ['76', 'Seine-Maritime'], ['77', 'Seine-et-Marne'], ['78', 'Yvelines'], ['79', 'Deux-Sèvres'],
+  ['80', 'Somme'], ['81', 'Tarn'], ['82', 'Tarn-et-Garonne'], ['83', 'Var'],
+  ['84', 'Vaucluse'], ['85', 'Vendée'], ['86', 'Vienne'], ['87', 'Haute-Vienne'],
+  ['88', 'Vosges'], ['89', 'Yonne'], ['90', 'Territoire de Belfort'], ['91', 'Essonne'],
+  ['92', 'Hauts-de-Seine'], ['93', 'Seine-Saint-Denis'], ['94', 'Val-de-Marne'], ['95', 'Val-d\'Oise'],
+  ['971', 'Guadeloupe'], ['972', 'Martinique'], ['973', 'Guyane'], ['974', 'La Réunion'], ['976', 'Mayotte']
+];
+
 let eventDays = [];
 let chosenEvent = null;
 let sheetPhotoFile = null;
@@ -201,6 +229,19 @@ const $ = (id) => document.getElementById(id);
 const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
 }[c]));
+
+function departmentOptions(selected) {
+  const current = String(selected || '');
+  return '<option value="">Choisir</option>' + DEPARTMENTS.map(([code, name]) =>
+    `<option value="${code}"${code === current ? ' selected' : ''}>${escapeHtml(code + ' — ' + name)}</option>`
+  ).join('');
+}
+
+function cityWithDepartment(city, department) {
+  const place = city || '—';
+  const code = String(department || '').trim();
+  return place + (code ? ' (' + code + ')' : '');
+}
 
 function personLabel(person) {
   const first = String(person?.first_name || '').trim();
@@ -414,7 +455,7 @@ async function loadSheet(profile) {
     $('sheetEmail').value = currentUser.email || '';
   }
   const { data, error } = await supabaseClient.from('nvg_volunteers')
-    .select('city, status, admin_note, age, contact_email, photo_path, updated_at')
+    .select('city, department, status, admin_note, age, contact_email, photo_path, updated_at')
     .eq('user_id', currentUser.id)
     .maybeSingle();
   if (error) {
@@ -423,6 +464,7 @@ async function loadSheet(profile) {
   }
   if (!data) return;
   $('sheetCity').value = data.city || '';
+  if ($('sheetDepartment')) $('sheetDepartment').value = data.department || '';
   if (data.age) $('sheetAge').value = data.age;
   if (data.contact_email) $('sheetEmail').value = data.contact_email;
   sheetPhotoFile = null;
@@ -470,7 +512,8 @@ function renderAdmin() {
             <input data-city maxlength="80" value="${escapeHtml(row.city || '')}" placeholder="Ville" class="${field}">
             <input data-first maxlength="60" value="${escapeHtml(row.first_name || '')}" placeholder="Prénom" class="${field}">
             <input data-last maxlength="60" value="${escapeHtml(row.last_name || '')}" placeholder="Nom" class="${field}">
-          </div>` : `<p class="text-xs text-gray-300"><span class="text-gray-500">Ville</span> · ${escapeHtml(row.city || '—')}</p>`}
+            <select data-department class="${field} sm:col-span-2">${departmentOptions(row.department)}</select>
+          </div>` : `<p class="text-xs text-gray-300"><span class="text-gray-500">Ville</span> · ${escapeHtml(cityWithDepartment(row.city, row.department))}</p>`}
         <div class="flex flex-col sm:flex-row gap-2">
           <input data-note type="text" maxlength="2000" value="${escapeHtml(row.admin_note || '')}" placeholder="Note interne ou message au bénévole" class="flex-1 bg-[#07090e] border border-[#1f293d] rounded-lg px-3 py-2 text-xs text-white">
           <button type="button" data-save class="px-4 py-2 bg-amber-500 hover:bg-amber-400 text-black font-black text-xs rounded-lg">Enregistrer</button>
@@ -543,6 +586,7 @@ async function saveVolunteerEdit(article) {
   const firstName = article.querySelector('[data-first]').value.trim();
   const lastName = article.querySelector('[data-last]').value.trim();
   const city = article.querySelector('[data-city]').value.trim();
+  const department = article.querySelector('[data-department]').value.trim();
   const note = article.querySelector('[data-note]').value;
   if (name.length < 2 || !firstName || !lastName) {
     $('adminStatus').textContent = 'Pseudo, prénom et nom sont obligatoires.';
@@ -554,6 +598,7 @@ async function saveVolunteerEdit(article) {
     p_first_name: firstName,
     p_last_name: lastName,
     p_city: city,
+    p_department: department,
     p_admin_note: note
   });
   if (error) {
@@ -565,6 +610,7 @@ async function saveVolunteerEdit(article) {
     row.first_name = firstName;
     row.last_name = lastName;
     row.city = city || null;
+    row.department = department || null;
     row.admin_note = note.trim() || null;
   }
   editingVolunteerId = '';
@@ -680,6 +726,7 @@ $('sheetForm').addEventListener('submit', async (event) => {
     p_last_name: $('sheetLastName').value.trim(),
     p_age: Number($('sheetAge').value),
     p_city: $('sheetCity').value.trim(),
+    p_department: $('sheetDepartment').value.trim(),
     p_email: $('sheetEmail').value.trim()
   });
   if (error) {
@@ -1818,5 +1865,7 @@ $('applicantList').addEventListener('click', async (event) => {
   await loadApplicants();
   if (isAdmin) await loadPlanning();
 });
+
+if ($('sheetDepartment')) $('sheetDepartment').innerHTML = departmentOptions('');
 
 loadSession();
