@@ -965,6 +965,7 @@ function openTournamentDetails(id, options = {}) {
 
       <div id="ficheInfo" class="space-y-5">
       ${ficheInfoBlock(t)}
+      ${t.mode === 'team' ? seatPlanBlock(t) : ''}
       ${bo9FormatBlock(t)}
 
       ${t.rules ? `<div><h3 class="mb-1 text-xs font-black uppercase tracking-wider text-white">Règlement</h3><p class="whitespace-pre-line text-[11px] leading-relaxed text-gray-400">${escapeHtml(t.rules)}</p></div>` : ''}
@@ -1002,6 +1003,7 @@ function openTournamentDetails(id, options = {}) {
   $('tournamentModal').classList.remove('hidden');
   $('tournamentModal').classList.add('flex');
   document.body.classList.add('overflow-hidden');
+  if (t.mode === 'team') loadSeatPlan(id);
 }
 
 // --- Affichage public du format BO9 ---
@@ -2782,6 +2784,99 @@ function ficheInfoBlock(t) {
     </dl>
     ${plan ? `<a href="${plan}" target="_blank" rel="noopener" class="inline-flex items-center gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-[10px] font-black uppercase tracking-wider text-amber-300 transition hover:bg-amber-500/20">🗺️ Voir le plan de la salle</a>` : ''}
   </div>`;
+}
+
+// Plan de la salle : mêmes zones que l'ancienne Virtual Lan (côté gauche,
+// coin repos, côté droit, carré admin). Chaque case est une table de 5.
+const SEAT_PLAN_LEFT = [1, 2, 3, 4, 5].map((n) => ({
+  title: `Rangée ${n}`,
+  rows: [0, 1].map((line) => [1, 2, 3].map((col) => `A${(n - 1) * 6 + line * 3 + col}`))
+}));
+const SEAT_PLAN_RIGHT = [
+  { title: 'Rangée 6', rows: [['B1', 'B2', 'B3'], ['B4', 'B5', 'B6']] },
+  { title: 'Rangée 7', rows: [['C1', 'C2', 'C3'], ['C4', 'C5', 'C6']] }
+];
+const SEAT_CODES = new Set(SEAT_PLAN_LEFT.flatMap((block) => block.rows.flat()).concat(SEAT_PLAN_RIGHT.flatMap((block) => block.rows.flat())));
+
+let seatClaims = [];
+
+function seatPlanBlock(t) {
+  return `<div id="ficheSeatPlan" class="space-y-3 rounded-xl border border-[#1f293d] bg-[#07090e] p-3">
+    <div>
+      <h3 class="text-xs font-black uppercase tracking-wider text-white">Plan de salle</h3>
+      <p class="mt-1 text-[11px] leading-relaxed text-gray-400">Même salle que les éditions précédentes. Les places solo ont disparu : chaque case est une table de 5. Le coin repos et le carré admin ne se réservent pas. Une équipe choisit sa table dès qu’un de ses billets est payé.</p>
+    </div>
+    <div id="ficheSeatGrid" data-tournament="${t.id}"></div>
+  </div>`;
+}
+
+function seatClaimFor(code) {
+  return seatClaims.find((row) => row.code === code) || null;
+}
+
+function seatCell(tournamentId, code) {
+  const claim = seatClaimFor(code);
+  const team = claim?.nvg_tournament_teams;
+  const label = team?.name ? (team.tag ? `${team.name} [${team.tag}]` : team.name) : '';
+  if (claim) {
+    return `<div class="flex min-h-[3.25rem] flex-col items-center justify-center rounded-lg border border-amber-500/40 bg-amber-500/15 px-1 py-1 text-center" title="${escapeHtml(label)}">
+      <span class="text-[9px] font-black uppercase tracking-wider text-amber-300">${escapeHtml(code)}</span>
+      <span class="w-full truncate text-[10px] font-bold text-white">${escapeHtml(label || 'Réservée')}</span>
+    </div>`;
+  }
+  return `<button type="button" onclick="claimSeat('${tournamentId}','${code}')" class="flex min-h-[3.25rem] flex-col items-center justify-center rounded-lg border border-[#2a3750] bg-[#0b0f17] px-1 py-1 text-center transition hover:border-amber-500/50 hover:bg-amber-500/10">
+    <span class="text-[9px] font-black uppercase tracking-wider text-gray-500">${escapeHtml(code)}</span>
+    <span class="text-[10px] font-bold text-gray-300">Libre</span>
+  </button>`;
+}
+
+function seatRows(tournamentId, rows) {
+  return rows.map((row) => `<div class="grid grid-cols-3 gap-1.5">${row.map((code) => seatCell(tournamentId, code)).join('')}</div>`).join('');
+}
+
+function paintSeatPlan(tournamentId) {
+  const grid = $('ficheSeatGrid');
+  if (!grid || grid.dataset.tournament !== tournamentId) return;
+  const left = SEAT_PLAN_LEFT.map((block) => `<div class="space-y-1.5">
+    <p class="text-[9px] font-black uppercase tracking-wider text-gray-500">${block.title}</p>
+    ${seatRows(tournamentId, block.rows)}
+  </div>`).join('');
+  const right = SEAT_PLAN_RIGHT.map((block) => `<div class="space-y-1.5">
+    <p class="text-[9px] font-black uppercase tracking-wider text-gray-500">${block.title}</p>
+    ${seatRows(tournamentId, block.rows)}
+  </div>`).join('');
+  grid.innerHTML = `<div class="grid gap-4 lg:grid-cols-2">
+    <div class="space-y-3">${left}</div>
+    <div class="space-y-3">
+      <div class="rounded-lg border border-[#1f293d] bg-black px-3 py-3 text-center text-[10px] font-black uppercase tracking-wider text-gray-300">Coin repos</div>
+      ${right}
+      <div class="rounded-lg border border-[#1f293d] bg-black px-3 py-4 text-center text-[10px] font-black uppercase tracking-wider text-gray-300">Carré admin</div>
+    </div>
+  </div>
+  <p class="text-[10px] text-gray-500">${SEAT_CODES.size} tables de 5 · ${seatClaims.length} réservée${seatClaims.length > 1 ? 's' : ''}</p>`;
+}
+
+async function loadSeatPlan(tournamentId) {
+  paintSeatPlan(tournamentId);
+  const { data, error } = await supabaseClient.from('nvg_tournament_seats')
+    .select('code, team_id, nvg_tournament_teams(name, tag)')
+    .eq('tournament_id', tournamentId);
+  if (error || $('ficheSeatGrid')?.dataset.tournament !== tournamentId) return;
+  seatClaims = data || [];
+  paintSeatPlan(tournamentId);
+}
+
+async function claimSeat(tournamentId, code) {
+  if (!SEAT_CODES.has(code)) return;
+  if (!currentUser) { notify('Connecte-toi pour réserver une table.', true); return; }
+  try {
+    const { error } = await supabaseClient.rpc('nvg_tournament_claim_seat', { p_tournament: tournamentId, p_code: code });
+    if (error) throw new Error(error.message);
+    notify('Table réservée pour ton équipe.');
+    await loadSeatPlan(tournamentId);
+  } catch (err) {
+    notify(err.message || 'Réservation impossible.', true);
+  }
 }
 
 // Onglets de la fiche : Informations / Liste des inscrits / Suivi du tournoi en direct.
