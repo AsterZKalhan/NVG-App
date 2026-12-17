@@ -6080,7 +6080,7 @@ async function saveTournament() {
 async function deleteTournament() {
   const t = tournamentById(editingTournamentId);
   if (!t) return;
-  if (!window.confirm(`Supprimer définitivement « ${t.name} » ? Les équipes et inscriptions liées seront supprimées.`)) return;
+  if (!window.confirm(`Supprimer définitivement « ${t.name} » ?\n\nÉquipes, inscriptions, matchs, billets et planning bénévoles de ce tournoi seront supprimés. Les comptes des joueurs sont conservés.`)) return;
   try {
     const { error } = await supabaseClient.from('nvg_tournaments').delete().eq('id', t.id);
     if (error) throw new Error(error.message);
