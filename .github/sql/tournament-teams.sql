@@ -83,8 +83,16 @@ begin
     raise exception 'connexion requise';
   end if;
 
-  select * into v_t from public.nvg_tournaments where id = p_tournament and published;
+  select * into v_t from public.nvg_tournaments where id = p_tournament;
   if not found then
+    raise exception 'tournoi introuvable';
+  end if;
+  if not v_t.published
+     and not public.nvg_is_admin()
+     and not exists (
+       select 1 from public.nvg_tournament_players
+       where tournament_id = p_tournament and user_id = v_uid
+     ) then
     raise exception 'tournoi introuvable';
   end if;
   if v_t.mode <> 'team' then
