@@ -2921,11 +2921,9 @@ function seatBox(code, text, tone, meters, logoUrl) {
   const logo = logoUrl
     ? `<img src="${safeUrl(logoUrl) || './Logos/no-logo.jpeg'}" alt="" onerror="this.onerror=null;this.src='./Logos/no-logo.jpeg'" class="h-5 w-5 shrink-0 rounded-sm object-cover">`
     : '';
-  return `<div class="relative flex h-full w-full min-w-0 items-center justify-center overflow-hidden rounded-sm border px-1 py-1 ${tone}"${ratio}>
-    <span class="flex min-w-0 items-center justify-center gap-1 px-2 pb-2">
-      ${logo}
-      <span class="min-w-0 text-center text-[9px] font-bold leading-tight" style="display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden">${text}</span>
-    </span>
+  return `<div class="relative flex h-full w-full min-w-0 flex-row flex-nowrap items-center justify-center gap-1 overflow-hidden rounded-sm border px-1 py-1 ${tone}"${ratio}>
+    ${logo}
+    <span class="min-w-0 text-left text-[9px] font-bold leading-tight" style="display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden">${text}</span>
     <span class="pointer-events-none absolute bottom-0.5 right-1 text-[7px] font-black uppercase leading-none opacity-80">SLOT ${escapeHtml(code)}</span>
   </div>`;
 }
@@ -3105,7 +3103,7 @@ function rosterCard(t, r) {
     <div class="flex flex-wrap items-start justify-between gap-2">
       <div class="flex min-w-0 items-center gap-3">
         <img src="${safeUrl(r.logo_url) || './Logos/no-logo.jpeg'}" alt="" onerror="this.onerror=null;this.src='./Logos/no-logo.jpeg'" class="h-16 w-16 shrink-0 rounded-xl border border-white/10 bg-white/5 object-cover">
-        <p class="min-w-0 truncate text-xs font-black text-white">${escapeHtml(r.name)}${r.tag ? ` <span class="text-gray-500">[${escapeHtml(r.tag)}]</span>` : ''}</p>
+        <p class="min-w-0 truncate text-base font-black text-white">${escapeHtml(r.name)}${r.tag ? ` <span class="text-gray-400">[${escapeHtml(r.tag)}]</span>` : ''}</p>
       </div>
       <div class="flex flex-col items-end gap-1.5">
         <div class="flex flex-wrap items-center justify-end gap-1.5">${rosterStatusBadge(confirmed)}${rosterPaymentBadge(r.paid_members > 0, 'En attente de paiement d’au moins un joueur')}</div>
