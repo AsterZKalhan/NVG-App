@@ -2864,7 +2864,7 @@ function seatPlanBlock(t) {
   return `<div id="ficheSeatPlan" class="space-y-3 rounded-xl border border-[#1f293d] bg-[#07090e] p-3">
     <div>
       <h3 class="text-xs font-black uppercase tracking-wider text-white">Plan de salle</h3>
-      <p class="mt-1 text-[11px] leading-relaxed text-gray-400">Chaque case verte fait 5 m, soit une équipe de 5. Les slots plus courts font 2×3 m : deux tables de 3 m face à face. Le coin repos et le carré admin font la longueur de trois slots plus ce bloc. Ils ne se réservent pas.</p>
+      <p class="mt-1 text-[11px] leading-relaxed text-gray-400">Chaque case verte fait 5 m, soit une équipe de 5. Les slots plus courts font 2×3 m : deux tables de 3 m face à face.</p>
       <p id="ficheSeatHint" class="mt-2 text-[11px] leading-relaxed text-gray-300"></p>
     </div>
     <div id="ficheSeatGrid" data-tournament="${t.id}"></div>
@@ -2894,7 +2894,7 @@ function seatPlanHint(tournamentId) {
   const mine = team ? seatClaims.find((row) => row.team_id === team.id) : null;
   if (mine) return `Ton équipe est placée sur ${seatTitle(mine.code)}.`;
   if (team && team.captain_id === currentUser?.id && teamPresencePaid(team)) {
-    return 'Présence validée. Choisis une case Disponible pour réserver la table de ton équipe.';
+    return 'Si ta présence est validée. Choisis une case Disponible pour réserver la table de ton équipe dans la partie « Gérer ma participation ».';
   }
   if (team && team.captain_id === currentUser?.id) {
     return 'Le bouton de réservation apparaît pour le capitaine une fois la présence de l’équipe validée.';
