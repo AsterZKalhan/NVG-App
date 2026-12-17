@@ -2786,21 +2786,21 @@ function ficheInfoBlock(t) {
   </div>`;
 }
 
-// Plan repris du dessin : 5 blocs de 2×3 à gauche, coin repos,
-// 2 blocs de 2×3 à droite, carré admin. Numérotation de haut en bas.
-function seatBlock(start, lines = 2, cols = 3) {
-  const rows = [];
-  let n = start;
-  for (let line = 0; line < lines; line += 1) {
-    const row = [];
-    for (let col = 0; col < cols; col += 1) row.push(String(n++));
-    rows.push(row);
-  }
-  return rows;
+// Échelle : 1 m par joueur. Un slot jaune = 5 m.
+// Les deux doubles rangées du bas dépassent de 3 m : les deux tables
+// face à face ne forment qu'un seul slot, plus court.
+function seatPair(start) {
+  return {
+    top: [0, 1, 2].map((i) => String(start + i)),
+    bottom: [3, 4, 5].map((i) => String(start + 3 + i))
+  };
 }
-const SEAT_PLAN_LEFT = [1, 7, 13, 19, 25].map((start) => seatBlock(start));
-const SEAT_PLAN_RIGHT = [31, 37].map((start) => seatBlock(start));
-const SEAT_CODES = new Set([...Array(42)].map((_, i) => String(i + 1)));
+const SEAT_PLAN_LEFT = [1, 7, 13, 19, 26].map((start, index) => ({
+  ...seatPair(start),
+  extra: index >= 3 ? String(start + 6) : null
+}));
+const SEAT_PLAN_RIGHT = [33, 39].map((start) => ({ ...seatPair(start), extra: null }));
+const SEAT_CODES = new Set([...Array(44)].map((_, i) => String(i + 1)));
 
 let seatClaims = [];
 
@@ -2808,7 +2808,7 @@ function seatPlanBlock(t) {
   return `<div id="ficheSeatPlan" class="space-y-3 rounded-xl border border-[#1f293d] bg-[#07090e] p-3">
     <div>
       <h3 class="text-xs font-black uppercase tracking-wider text-white">Plan de salle</h3>
-      <p class="mt-1 text-[11px] leading-relaxed text-gray-400">Même salle que les éditions précédentes. Les places solo ont disparu : chaque case est une table de 5. Le coin repos et le carré admin ne se réservent pas. Une équipe choisit sa table dès qu’un de ses billets est payé.</p>
+      <p class="mt-1 text-[11px] leading-relaxed text-gray-400">Chaque case verte fait 5 m, soit une équipe de 5. Au bout des deux doubles rangées du bas, le slot plus court fait 3 m : ce sont les deux tables face à face. Le coin repos et le carré admin ne se réservent pas.</p>
     </div>
     <div id="ficheSeatGrid" data-tournament="${t.id}"></div>
   </div>`;
@@ -2822,13 +2822,14 @@ function seatTitle(code) {
   return `SLOT TEAM ${code}`;
 }
 
-function seatCell(tournamentId, code) {
+function seatCell(tournamentId, code, meters = 5) {
   const claim = seatClaimFor(code);
   const team = claim?.nvg_tournament_teams;
   const label = team?.name ? (team.tag ? `${team.name} [${team.tag}]` : team.name) : '';
+  const size = meters === 3 ? 'h-full min-h-[4.6rem]' : 'min-h-[2.1rem]';
   if (claim) {
     const logo = safeUrl(team?.logo_url) || './Logos/no-logo.jpeg';
-    return `<div class="flex min-h-[3.4rem] items-center gap-1.5 rounded-lg border border-[#2a3750] bg-[#0b0f17] px-1.5 py-1" title="${escapeHtml(label)}">
+    return `<div class="flex ${size} w-full items-center gap-1.5 rounded-lg border border-[#2a3750] bg-[#0b0f17] px-1.5 py-1" title="${escapeHtml(label)}">
       <img src="${logo}" alt="" class="h-7 w-7 shrink-0 rounded object-cover">
       <span class="min-w-0 text-left">
         <span class="block text-[8px] font-black uppercase tracking-wider text-gray-500">${escapeHtml(seatTitle(code))}</span>
@@ -2836,30 +2837,44 @@ function seatCell(tournamentId, code) {
       </span>
     </div>`;
   }
-  return `<button type="button" onclick="claimSeat('${tournamentId}','${code}')" class="flex min-h-[3.4rem] flex-col items-center justify-center rounded-lg border border-emerald-500/50 bg-emerald-500/15 px-1 py-1 text-center transition hover:bg-emerald-500/25">
+  return `<button type="button" onclick="claimSeat('${tournamentId}','${code}')" class="flex ${size} w-full flex-col items-center justify-center rounded-lg border border-emerald-500/50 bg-emerald-500/15 px-1 py-1 text-center transition hover:bg-emerald-500/25">
     <span class="text-[8px] font-black uppercase tracking-wider text-emerald-200/80">${escapeHtml(seatTitle(code))}</span>
     <span class="text-[10px] font-bold text-emerald-300">Disponible</span>
+    ${meters === 3 ? '<span class="text-[8px] font-bold text-emerald-200/70">3 m</span>' : ''}
   </button>`;
 }
 
-function seatRows(tournamentId, rows) {
-  return rows.map((row) => `<div class="grid grid-cols-3 gap-1.5">${row.map((code) => seatCell(tournamentId, code)).join('')}</div>`).join('');
+function seatLine(tournamentId, codes) {
+  return `<div class="flex gap-1">${codes.map((code) => `<div class="min-w-0" style="flex:5 1 0">${seatCell(tournamentId, code, 5)}</div>`).join('')}</div>`;
+}
+
+function seatDouble(tournamentId, block, keepScale) {
+  const side = block.extra
+    ? `<div class="min-w-0 self-stretch" style="flex:3 1 0">${seatCell(tournamentId, block.extra, 3)}</div>`
+    : (keepScale ? '<div style="flex:3 1 0"></div>' : '');
+  return `<div class="flex items-stretch gap-1">
+    <div class="flex min-w-0 flex-col gap-1" style="flex:15 1 0">
+      ${seatLine(tournamentId, block.top)}
+      ${seatLine(tournamentId, block.bottom)}
+    </div>
+    ${side}
+  </div>`;
 }
 
 function paintSeatPlan(tournamentId) {
   const grid = $('ficheSeatGrid');
   if (!grid || grid.dataset.tournament !== tournamentId) return;
-  const left = SEAT_PLAN_LEFT.map((rows) => `<div class="space-y-1">${seatRows(tournamentId, rows)}</div>`).join('');
-  const right = SEAT_PLAN_RIGHT.map((rows) => `<div class="space-y-1">${seatRows(tournamentId, rows)}</div>`).join('');
-  grid.innerHTML = `<div class="grid items-stretch gap-4 lg:grid-cols-2">
-    <div class="space-y-3">${left}</div>
-    <div class="flex flex-col gap-3">
+  const left = SEAT_PLAN_LEFT.map((block) => seatDouble(tournamentId, block, true)).join('');
+  const right = SEAT_PLAN_RIGHT.map((block) => seatDouble(tournamentId, block, false)).join('');
+  grid.innerHTML = `<div class="flex items-start gap-3">
+    <div class="min-w-0 space-y-3" style="flex:18 1 0">${left}</div>
+    <div class="flex min-w-0 flex-col gap-3" style="flex:15 1 0">
       <div class="rounded-lg border border-[#1f293d] bg-black px-3 py-3 text-center text-[10px] font-black uppercase tracking-wider text-gray-300">Coin repos</div>
       ${right}
       <div class="flex min-h-[6.5rem] flex-1 items-center justify-center rounded-lg border border-[#1f293d] bg-black px-3 py-4 text-center text-[10px] font-black uppercase tracking-wider text-gray-300">Carré admin</div>
     </div>
   </div>
-  <p class="text-[10px] text-gray-500">${SEAT_CODES.size} tables de 5 · ${seatClaims.length} réservée${seatClaims.length > 1 ? 's' : ''}</p>`;
+  <p class="text-[10px] text-gray-500">42 slots de 5 m et 2 slots de 3 m · ${seatClaims.length} réservée${seatClaims.length > 1 ? 's' : ''}</p>`;
 }
 
 async function loadSeatPlan(tournamentId) {
