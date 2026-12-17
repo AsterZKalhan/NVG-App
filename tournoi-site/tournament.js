@@ -4881,7 +4881,7 @@ function askDissolveTeam(teamId) {
   if (!team) return;
   dissolveTeamId = teamId;
   const text = $('dissolveText');
-  if (text) text.textContent = `Es-tu sûr de vouloir dissoudre « ${team.name} » ? Tous les membres seront retirés.`;
+  if (text) text.textContent = `Dissoudre « ${team.name} » retire l’équipe et libère sa place sur le plan. Ton inscription de joueur et ton paiement restent. Tu pourras créer une nouvelle équipe : elle sera validée, puisqu’un joueur a déjà payé.`;
   const modal = $('dissolveModal');
   if (!modal) return;
   modal.classList.remove('hidden');
@@ -4901,9 +4901,11 @@ async function confirmDissolveTeam() {
   if (!teamId) return;
   closeDissolveTeam();
   try {
+    const tournamentId = myTeams.find((item) => item.id === teamId)?.tournament_id;
     await rpc('nvg_tournament_leave_team', { p_team: teamId });
-    notify('Équipe dissoute.');
-    await loadMember();
+    notify('Équipe dissoute. Ton inscription de joueur est conservée et la place sur le plan est libre.');
+    await Promise.all([loadPublic(), loadMember()]);
+    if (tournamentId) loadSeatPlan(tournamentId);
   } catch (err) {
     notify('Erreur : ' + err.message, true);
   }

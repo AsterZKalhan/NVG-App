@@ -473,13 +473,6 @@ begin
     raise exception 'équipe introuvable';
   end if;
 
-  if exists (
-    select 1 from public.nvg_tournament_registrations
-    where team_id = p_team and status <> 'cancelled'
-  ) then
-    raise exception 'annule d''abord l''inscription au tournoi';
-  end if;
-
   if v_captain = v_uid then
     delete from public.nvg_tournament_teams where id = p_team;
     return;
@@ -580,6 +573,8 @@ declare
   v_reg uuid;
   v_count int;
   v_platform text := nullif(trim(coalesce(p_platform, '')), '');
+  v_returning boolean;
+  v_paid boolean;
 begin
   if v_uid is null then
     raise exception 'connexion requise';
@@ -604,10 +599,14 @@ begin
   if v_t.mode <> 'team' then
     raise exception 'ce tournoi se joue en solo';
   end if;
-  if v_t.status <> 'open' then
+  v_returning := exists (
+    select 1 from public.nvg_tournament_players
+    where tournament_id = v_t.id and user_id = v_uid
+  );
+  if v_t.status <> 'open' and not v_returning then
     raise exception 'les inscriptions sont fermées';
   end if;
-  if v_t.registration_closes_at is not null and now() > v_t.registration_closes_at then
+  if v_t.registration_closes_at is not null and now() > v_t.registration_closes_at and not v_returning then
     raise exception 'les inscriptions sont fermées';
   end if;
   if exists (
@@ -636,10 +635,20 @@ begin
     end if;
   end if;
 
+  select exists (
+    select 1
+    from public.nvg_tournament_team_members m
+    join public.nvg_tournament_players p
+      on p.tournament_id = v_t.id and p.user_id = m.user_id
+    where m.team_id = p_team and p.payment_status = 'paid'
+  ) into v_paid;
+
   insert into public.nvg_tournament_registrations
     (tournament_id, user_id, team_id, status, platform_id, payment_status)
   values (
-    v_t.id, v_uid, p_team, 'pending', v_platform,
+    v_t.id, v_uid, p_team,
+    case when v_paid then 'confirmed' else 'pending' end,
+    v_platform,
     case when coalesce(v_t.entry_fee_cents, 0) > 0 then 'awaiting' else 'not_required' end
   )
   returning id into v_reg;

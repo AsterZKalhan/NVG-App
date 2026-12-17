@@ -77,6 +77,7 @@ declare
   v_t record;
   v_code text;
   v_team uuid;
+  v_returning boolean;
 begin
   if v_uid is null then
     raise exception 'connexion requise';
@@ -89,7 +90,11 @@ begin
   if v_t.mode <> 'team' then
     raise exception 'ce tournoi se joue en solo';
   end if;
-  if v_t.status <> 'open' then
+  v_returning := exists (
+    select 1 from public.nvg_tournament_players
+    where tournament_id = p_tournament and user_id = v_uid
+  );
+  if v_t.status <> 'open' and not v_returning then
     raise exception 'les inscriptions sont fermées';
   end if;
   if not exists (
@@ -131,6 +136,15 @@ begin
 
   insert into public.nvg_tournament_team_members (team_id, user_id, role)
   values (v_team, v_uid, 'captain');
+
+  if exists (
+    select 1 from public.nvg_tournament_players
+    where tournament_id = p_tournament and user_id = v_uid and payment_status = 'paid'
+  ) and (
+    select count(*) from public.nvg_tournament_team_members where team_id = v_team
+  ) >= coalesce(v_t.team_min, 1) then
+    perform public.nvg_tournament_register_team(v_team, null);
+  end if;
 
   return jsonb_build_object('team_id', v_team, 'invite_code', v_code);
 exception
