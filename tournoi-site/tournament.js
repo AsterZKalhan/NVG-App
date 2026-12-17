@@ -5724,6 +5724,13 @@ function toLocalInput(value) {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
+// Numéro d'événement Weezevent : « E 2598465 » ou « 2598465 ». false si la saisie est invalide.
+function weezEventIdFromInput(value) {
+  const id = String(value || '').trim().replace(/^e/i, '').replace(/\s/g, '');
+  if (!id) return null;
+  return /^\d+$/.test(id) ? id : false;
+}
+
 async function editTournament(id) {
   const t = tournamentById(id);
   if (!t) return;
@@ -5769,6 +5776,7 @@ async function editTournament(id) {
   $('editBanner').value = t.banner_url || '';
   $('editLogo').value = t.logo_url || '';
   $('editToornament').value = t.toornament_url || '';
+  $('editWeezEvent').value = t.weez_event_id ? 'E ' + t.weez_event_id : '';
   $('editTicketPlayer').value = t.ticket_url_player || '';
   $('editTicketTeam').value = t.ticket_url_team || '';
   $('editTicketCompanion').value = t.ticket_url_companion || '';
@@ -6024,6 +6032,11 @@ async function saveTournament() {
   const status = forcedDraft ? 'draft' : $('editStatus').value;
   const bannerUrl = safeUrl($('editBanner').value);
   const toornamentUrl = safeUrl($('editToornament').value);
+  const weezEventId = weezEventIdFromInput($('editWeezEvent').value);
+  if (weezEventId === false) {
+    notify('L’identifiant Weezevent s’écrit comme dans Weezevent, par exemple E 2598465.', true);
+    return;
+  }
   const patch = {
     format_config: formatConfig,
     name,
@@ -6050,6 +6063,7 @@ async function saveTournament() {
     logo_url: safeUrl($('editLogo').value) || null,
     toornament_url: toornamentUrl || null,
     toornament_id: toornamentIdFromUrl(toornamentUrl),
+    weez_event_id: weezEventId,
     ticket_url_player: safeUrl($('editTicketPlayer').value) || null,
     ticket_url_team: safeUrl($('editTicketTeam').value) || null,
     ticket_url_companion: safeUrl($('editTicketCompanion').value) || null,
@@ -6416,6 +6430,11 @@ async function createTournament() {
   }
   const bannerUrl = safeUrl($('tourBanner').value);
   const toornamentUrl = safeUrl($('tourToornament').value);
+  const weezEventId = weezEventIdFromInput($('tourWeezEvent')?.value);
+  if (weezEventId === false) {
+    notify('L’identifiant Weezevent s’écrit comme dans Weezevent, par exemple E 2598465.', true);
+    return;
+  }
   try {
     const { data, error } = await supabaseClient.from('nvg_tournaments').insert({
       slug: `${slugify(name)}-${Math.random().toString(36).slice(2, 6)}`,
@@ -6445,6 +6464,7 @@ async function createTournament() {
       logo_url: safeUrl($('tourLogo')?.value) || null,
       toornament_url: toornamentUrl || null,
       toornament_id: toornamentIdFromUrl(toornamentUrl),
+      weez_event_id: weezEventId,
       ticket_url_player: safeUrl($('tourTicketPlayer').value) || null,
       ticket_url_team: safeUrl($('tourTicketTeam').value) || null,
       ticket_url_companion: safeUrl($('tourTicketCompanion').value) || null,
@@ -6452,7 +6472,7 @@ async function createTournament() {
     }).select('id').single();
     if (error) throw new Error(error.message);
     ['tourName', 'tourBanner', 'tourToornament', 'tourPrizeFirst', 'tourPrizeSecond', 'tourPrizeThird',
-      'tourFee', 'tourTicketPlayer', 'tourTicketTeam', 'tourTicketCompanion', 'tourPaymentInstructions', 'tourMax', 'tourEnd', 'tourVenue', 'tourFood', 'tourRoomPlan', 'tourInfoNotes'].forEach((id) => { const el = $(id); if (el) el.value = ''; });
+      'tourFee', 'tourWeezEvent', 'tourTicketPlayer', 'tourTicketTeam', 'tourTicketCompanion', 'tourPaymentInstructions', 'tourMax', 'tourEnd', 'tourVenue', 'tourFood', 'tourRoomPlan', 'tourInfoNotes'].forEach((id) => { const el = $(id); if (el) el.value = ''; });
     if (bo9 || nineWorlds) {
       if ($('tourFormatType')) $('tourFormatType').value = 'single';
       document.querySelectorAll('.bo9-game').forEach((select) => { select.value = ''; });
