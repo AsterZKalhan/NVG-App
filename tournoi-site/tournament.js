@@ -4589,7 +4589,7 @@ let playerGradeTab = 'joueur';
 function playerIsAdmin(player) {
   const role = String(player?.role || '').toLowerCase();
   const rank = player?.rank || '';
-  return role === 'admin' || rank === 'Grand Jarl' || rank === 'Divinité';
+  return role === 'admin' || role === 'staff' || rank === 'Viking' || rank === 'Grand Jarl' || rank === 'Divinité';
 }
 
 function playerGrade(player) {
