@@ -67,16 +67,16 @@ function flashNotice(element, message, isError) {
   }
 }
 
+const DEFAULT_VOLUNTEER_PHOTO = './Logos/benevole-defaut.png';
+
 function volunteerPhotoUrl(path) {
-  if (!path) return '';
+  if (!path) return DEFAULT_VOLUNTEER_PHOTO;
   return SUPABASE_URL + '/storage/v1/object/public/volunteers/' + String(path).split('/').map(encodeURIComponent).join('/');
 }
 
 function paintSheetPhoto(src) {
   const box = $('sheetPhotoPreview');
-  box.innerHTML = src
-    ? `<img src="${escapeHtml(src)}" alt="" class="w-full h-full object-cover">`
-    : 'Photo';
+  box.innerHTML = `<img src="${escapeHtml(src || DEFAULT_VOLUNTEER_PHOTO)}" alt="" class="w-full h-full object-cover">`;
 }
 
 function compressPhoto(file) {
@@ -495,7 +495,7 @@ function renderAdmin() {
       <article class="bg-[#121722] border border-[#1f293d] rounded-2xl p-5 space-y-3" data-user="${escapeHtml(row.user_id)}">
         <div class="flex flex-wrap items-start justify-between gap-3">
           <div class="flex items-center gap-3 min-w-0">
-            ${row.photo_path ? `<img src="${escapeHtml(volunteerPhotoUrl(row.photo_path))}" alt="" class="w-14 h-14 rounded-xl object-cover border border-[#1f293d]">` : '<div class="w-14 h-14 rounded-xl border border-[#1f293d] bg-[#07090e]"></div>'}
+            <img src="${escapeHtml(volunteerPhotoUrl(row.photo_path))}" alt="" class="w-14 h-14 rounded-xl object-cover border border-[#1f293d] bg-black">
             <div class="min-w-0">
             ${editing ? '' : `<h3 class="text-sm font-black text-white">${escapeHtml(personLabel(row))}</h3>`}
             <p class="text-[11px] text-gray-400">${escapeHtml(row.email || '')}</p>
@@ -1710,9 +1710,9 @@ function renderApplicants(rows) {
     const state = item.status === 'accepted' ? 'Bénévole confirmé' : item.status === 'refused' ? 'Refusée' : 'En attente';
     return `
       <details class="rounded-2xl border border-[#1f293d] bg-[#121722] p-4" data-applicant="${escapeHtml(item.id)}">
-        <summary class="cursor-pointer text-sm font-black text-white">${item.photo_path ? `<img src="${escapeHtml(volunteerPhotoUrl(item.photo_path))}" alt="" class="mr-2 inline-block h-8 w-8 rounded-lg object-cover align-middle">` : ''}${escapeHtml(personLabel(item))} · ${escapeHtml(String(item.age || ''))} ans</summary>
+        <summary class="cursor-pointer text-sm font-black text-white"><img src="${escapeHtml(volunteerPhotoUrl(item.photo_path))}" alt="" class="mr-2 inline-block h-8 w-8 rounded-lg object-cover align-middle bg-black">${escapeHtml(personLabel(item))} · ${escapeHtml(String(item.age || ''))} ans</summary>
         <div class="mt-3 space-y-1 text-xs text-gray-300">
-          ${item.photo_path ? `<img src="${escapeHtml(volunteerPhotoUrl(item.photo_path))}" alt="" class="mb-2 h-28 w-28 rounded-2xl object-cover border border-[#1f293d]">` : ''}
+          <img src="${escapeHtml(volunteerPhotoUrl(item.photo_path))}" alt="" class="mb-2 h-28 w-28 rounded-2xl object-cover border border-[#1f293d] bg-black">
           <p class="text-[11px] font-bold text-amber-300">${escapeHtml(item.tournament_name || '')} · ${escapeHtml(state)}</p>
           <p>Nom : ${escapeHtml(item.last_name || '')}</p>
           <p>Mail : ${escapeHtml(item.contact_email || '')}</p>
