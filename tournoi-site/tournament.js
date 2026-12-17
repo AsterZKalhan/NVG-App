@@ -2852,8 +2852,8 @@ function seatDouble(tournamentId, block, keepScale) {
   const side = block.extra
     ? `<div class="min-w-0 self-stretch" style="flex:3 1 0">${seatCell(tournamentId, block.extra, 3)}</div>`
     : (keepScale ? '<div style="flex:3 1 0"></div>' : '');
-  return `<div class="flex items-stretch gap-px">
-    <div class="flex min-w-0 flex-col" style="flex:15 1 0;gap:2px">
+  return `<div class="flex w-full items-stretch gap-px">
+    <div class="flex min-w-0 flex-col" style="flex:${block.extra || keepScale ? '15' : '1'} 1 0;gap:2px">
       ${seatLine(tournamentId, block.top)}
       ${seatLine(tournamentId, block.bottom)}
     </div>
