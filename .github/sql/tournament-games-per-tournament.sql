@@ -33,6 +33,9 @@ where g.id = picked.game_id
 alter table public.nvg_tournament_games
   add column if not exists board_slot smallint;
 
+alter table public.nvg_tournament_games
+  add column if not exists download_url text;
+
 do $$
 begin
   if not exists (select 1 from pg_constraint where conname = 'nvg_tournament_games_board_slot_chk') then

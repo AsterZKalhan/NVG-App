@@ -5285,6 +5285,12 @@ function gameShowcase(list) {
     const game = gameBoardSlot(list, slot);
     const logo = safeUrl(game?.logo_url);
     const mode = game ? gameModeBadge(game) : null;
+    const download = safeUrl(game?.download_url);
+    const name = game
+      ? (download
+        ? `<a href="${escapeHtml(download)}" target="_blank" rel="noopener" class="underline decoration-white/30 underline-offset-2 hover:text-amber-300">${escapeHtml(game.name)}</a>`
+        : escapeHtml(game.name))
+      : '';
     return `<div class="min-w-0">
       <div class="relative">
         <div class="flex aspect-[312/277] items-center justify-center overflow-hidden bg-gradient-to-b from-[#192331] to-[#0e1520]" style="clip-path:polygon(18px 0,100% 0,100% calc(100% - 18px),calc(100% - 18px) 100%,0 100%,0 18px)">
@@ -5297,7 +5303,7 @@ function gameShowcase(list) {
           <path d="M0 39 V18 L18 0 H48 M264 277 H294 L312 259 V238" stroke="#ff352e" stroke-width="4"></path>
         </svg>
       </div>
-      <p class="mt-1 truncate text-center text-[10px] font-bold uppercase tracking-wide text-[#fffaf3]">${game ? escapeHtml(game.name) : ''}</p>
+      <p class="mt-1 truncate text-center text-[10px] font-bold uppercase tracking-wide text-[#fffaf3]">${name}</p>
       ${mode ? `<p class="mt-1 text-center"><span class="inline-block max-w-full truncate rounded border px-1.5 py-0.5 text-[9px] font-bold ${mode[1]}">${mode[0]}</span></p>` : '<p class="mt-1 h-4"></p>'}
     </div>`;
   };
@@ -6841,7 +6847,7 @@ function setGamePreviews() {
 
 function resetGameForm() {
   editingGameId = null;
-  ['gameName', 'gameLogo', 'gameBanner'].forEach((id) => { const el = $(id); if (el) el.value = ''; });
+  ['gameName', 'gameLogo', 'gameBanner', 'gameDownload'].forEach((id) => { const el = $(id); if (el) el.value = ''; });
   if ($('gameTeamSize')) $('gameTeamSize').value = '';
   if ($('gameScoringMode')) $('gameScoringMode').value = 'none';
   syncGameModeHints();
@@ -6883,6 +6889,7 @@ function editGame(id) {
   if ($('gameTeamSize') && g.scoring_mode === 'bo3') $('gameTeamSize').value = '2';
   $('gameLogo').value = g.logo_url || '';
   $('gameBanner').value = g.banner_url || '';
+  if ($('gameDownload')) $('gameDownload').value = g.download_url || '';
   const submit = $('gameSubmit');
   if (submit) submit.textContent = 'Enregistrer les modifications';
   $('gameCancel')?.classList.remove('hidden');
@@ -6980,6 +6987,7 @@ async function saveGame() {
     scoring_mode: ['versus', 'cumulative', 'wins', 'none', 'bo3'].includes(scoringMode) ? scoringMode : 'none',
     logo_url: safeUrl($('gameLogo').value) || null,
     banner_url: safeUrl($('gameBanner').value) || null,
+    download_url: safeUrl($('gameDownload')?.value) || null,
     tournament_id: gameTournamentId || null
   };
   if (!payload.tournament_id) { notify('Choisis d’abord le tournoi de ce jeu.', true); return; }
