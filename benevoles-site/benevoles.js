@@ -194,6 +194,7 @@ function startLiveRefresh() {
   liveTimer = window.setInterval(refreshLive, 3000);
 }
 let adminRows = [];
+let editingVolunteerId = '';
 let justConfirmed = false;
 
 const $ = (id) => document.getElementById(id);
@@ -446,27 +447,59 @@ function renderAdmin() {
     return;
   }
   $('adminList').innerHTML = rows.map((row) => {
+    const editing = editingVolunteerId === row.user_id;
+    const field = 'w-full bg-[#07090e] border border-[#1f293d] rounded-lg px-3 py-2 text-xs text-white';
     return `
       <article class="bg-[#121722] border border-[#1f293d] rounded-2xl p-5 space-y-3" data-user="${escapeHtml(row.user_id)}">
         <div class="flex flex-wrap items-start justify-between gap-3">
-          <div class="flex items-center gap-3">
+          <div class="flex items-center gap-3 min-w-0">
             ${row.photo_path ? `<img src="${escapeHtml(volunteerPhotoUrl(row.photo_path))}" alt="" class="w-14 h-14 rounded-xl object-cover border border-[#1f293d]">` : '<div class="w-14 h-14 rounded-xl border border-[#1f293d] bg-[#07090e]"></div>'}
-            <div>
-            <h3 class="text-sm font-black text-white">${escapeHtml(personLabel(row))}</h3>
+            <div class="min-w-0">
+            ${editing ? '' : `<h3 class="text-sm font-black text-white">${escapeHtml(personLabel(row))}</h3>`}
             <p class="text-[11px] text-gray-400">${escapeHtml(row.email || '')}</p>
             </div>
           </div>
+          <div class="flex shrink-0 gap-2">
+            ${editing ? '' : '<button type="button" data-edit class="px-3 py-2 bg-white/5 hover:bg-white/10 border border-[#1f293d] text-gray-200 font-bold text-[10px] uppercase rounded-lg">Modifier</button>'}
+            <button type="button" data-delete class="px-3 py-2 border border-red-600/50 text-red-300 hover:bg-red-600/10 font-bold text-[10px] uppercase rounded-lg">Supprimer</button>
+          </div>
         </div>
-        <p class="text-xs text-gray-300"><span class="text-gray-500">Ville</span> · ${escapeHtml(row.city || '—')}</p>
+        ${editing ? `
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <input data-name maxlength="40" value="${escapeHtml(row.name || '')}" placeholder="Pseudo" class="${field}">
+            <input data-city maxlength="80" value="${escapeHtml(row.city || '')}" placeholder="Ville" class="${field}">
+            <input data-first maxlength="60" value="${escapeHtml(row.first_name || '')}" placeholder="Prénom" class="${field}">
+            <input data-last maxlength="60" value="${escapeHtml(row.last_name || '')}" placeholder="Nom" class="${field}">
+          </div>` : `<p class="text-xs text-gray-300"><span class="text-gray-500">Ville</span> · ${escapeHtml(row.city || '—')}</p>`}
         <div class="flex flex-col sm:flex-row gap-2">
           <input data-note type="text" maxlength="2000" value="${escapeHtml(row.admin_note || '')}" placeholder="Note interne ou message au bénévole" class="flex-1 bg-[#07090e] border border-[#1f293d] rounded-lg px-3 py-2 text-xs text-white">
           <button type="button" data-save class="px-4 py-2 bg-amber-500 hover:bg-amber-400 text-black font-black text-xs rounded-lg">Enregistrer</button>
+          ${editing ? '<button type="button" data-cancel class="px-4 py-2 bg-white/5 hover:bg-white/10 border border-[#1f293d] text-gray-300 font-bold text-xs rounded-lg">Annuler</button>' : ''}
         </div>
       </article>`;
   }).join('');
 
+  $('adminList').querySelectorAll('[data-edit]').forEach((button) => {
+    button.addEventListener('click', () => {
+      editingVolunteerId = button.closest('article').getAttribute('data-user');
+      renderAdmin();
+    });
+  });
+  $('adminList').querySelectorAll('[data-cancel]').forEach((button) => {
+    button.addEventListener('click', () => {
+      editingVolunteerId = '';
+      renderAdmin();
+    });
+  });
   $('adminList').querySelectorAll('[data-save]').forEach((button) => {
-    button.addEventListener('click', () => saveAdminRow(button.closest('article')));
+    button.addEventListener('click', () => {
+      const article = button.closest('article');
+      if (editingVolunteerId === article.getAttribute('data-user')) saveVolunteerEdit(article);
+      else saveAdminRow(article);
+    });
+  });
+  $('adminList').querySelectorAll('[data-delete]').forEach((button) => {
+    button.addEventListener('click', () => deleteVolunteer(button.closest('article')));
   });
 }
 
@@ -501,6 +534,60 @@ async function saveAdminRow(article) {
   }
   renderAdmin();
   flashNotice($('adminStatus'), 'Note enregistrée.');
+}
+
+async function saveVolunteerEdit(article) {
+  const userId = article.getAttribute('data-user');
+  const row = adminRows.find((item) => item.user_id === userId);
+  const name = article.querySelector('[data-name]').value.trim();
+  const firstName = article.querySelector('[data-first]').value.trim();
+  const lastName = article.querySelector('[data-last]').value.trim();
+  const city = article.querySelector('[data-city]').value.trim();
+  const note = article.querySelector('[data-note]').value;
+  if (name.length < 2 || !firstName || !lastName) {
+    $('adminStatus').textContent = 'Pseudo, prénom et nom sont obligatoires.';
+    return;
+  }
+  const { error } = await supabaseClient.rpc('nvg_volunteer_admin_update', {
+    p_user_id: userId,
+    p_name: name,
+    p_first_name: firstName,
+    p_last_name: lastName,
+    p_city: city,
+    p_admin_note: note
+  });
+  if (error) {
+    $('adminStatus').textContent = 'Enregistrement impossible : ' + error.message;
+    return;
+  }
+  if (row) {
+    row.name = name;
+    row.first_name = firstName;
+    row.last_name = lastName;
+    row.city = city || null;
+    row.admin_note = note.trim() || null;
+  }
+  editingVolunteerId = '';
+  renderAdmin();
+  flashNotice($('adminStatus'), 'Fiche enregistrée.');
+}
+
+async function deleteVolunteer(article) {
+  const userId = article.getAttribute('data-user');
+  const row = adminRows.find((item) => item.user_id === userId);
+  const label = row ? personLabel(row) : 'ce bénévole';
+  if (!window.confirm('Retirer ' + label + ' des bénévoles ? Le compte NVG n’est pas supprimé.')) return;
+  article.remove();
+  const { error } = await supabaseClient.rpc('nvg_volunteer_admin_delete', { p_user_id: userId });
+  if (error) {
+    $('adminStatus').textContent = 'Suppression impossible : ' + error.message;
+    await loadAdmin();
+    return;
+  }
+  adminRows = adminRows.filter((item) => item.user_id !== userId);
+  if (editingVolunteerId === userId) editingVolunteerId = '';
+  renderAdmin();
+  flashNotice($('adminStatus'), 'Bénévole retiré.');
 }
 
 $('loginForm').addEventListener('submit', async (event) => {
