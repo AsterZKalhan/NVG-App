@@ -5284,6 +5284,7 @@ function gameShowcase(list) {
   const card = (slot) => {
     const game = gameBoardSlot(list, slot);
     const logo = safeUrl(game?.logo_url);
+    const mode = game ? gameModeBadge(game) : null;
     return `<div class="min-w-0">
       <div class="relative">
         <div class="flex aspect-[312/277] items-center justify-center overflow-hidden bg-gradient-to-b from-[#192331] to-[#0e1520]" style="clip-path:polygon(18px 0,100% 0,100% calc(100% - 18px),calc(100% - 18px) 100%,0 100%,0 18px)">
@@ -5297,6 +5298,7 @@ function gameShowcase(list) {
         </svg>
       </div>
       <p class="mt-1 truncate text-center text-[10px] font-bold uppercase tracking-wide text-[#fffaf3]">${game ? escapeHtml(game.name) : ''}</p>
+      ${mode ? `<p class="mt-1 text-center"><span class="inline-block max-w-full truncate rounded border px-1.5 py-0.5 text-[9px] font-bold ${mode[1]}">${mode[0]}</span></p>` : '<p class="mt-1 h-4"></p>'}
     </div>`;
   };
   return `<div class="mx-auto max-w-3xl rounded-2xl bg-[#080c14] px-3 py-5 sm:px-5">
