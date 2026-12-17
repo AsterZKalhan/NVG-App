@@ -2786,8 +2786,8 @@ function ficheInfoBlock(t) {
   </div>`;
 }
 
-// Échelle : 1 m par joueur. Un slot jaune = 5 m.
-// Les deux doubles rangées du bas dépassent de 3 m : les deux tables
+// Échelle : 1 m par joueur. Un slot standard = 5 m.
+// Chaque double rangée de gauche dépasse de 3 m : les deux tables
 // face à face ne forment qu'un seul slot, plus court.
 function seatPair(start) {
   return {
@@ -2795,12 +2795,12 @@ function seatPair(start) {
     bottom: [3, 4, 5].map((i) => String(start + 3 + i))
   };
 }
-const SEAT_PLAN_LEFT = [1, 7, 13, 19, 26].map((start, index) => ({
-  ...seatPair(start),
-  extra: index >= 3 ? String(start + 6) : null
-}));
-const SEAT_PLAN_RIGHT = [33, 39].map((start) => ({ ...seatPair(start), extra: null }));
-const SEAT_CODES = new Set([...Array(44)].map((_, i) => String(i + 1)));
+const SEAT_PLAN_LEFT = [0, 1, 2, 3, 4].map((index) => {
+  const start = index * 7 + 1;
+  return { ...seatPair(start), extra: String(start + 6) };
+});
+const SEAT_PLAN_RIGHT = [36, 42].map((start) => ({ ...seatPair(start), extra: null }));
+const SEAT_CODES = new Set([...Array(47)].map((_, i) => String(i + 1)));
 
 let seatClaims = [];
 
@@ -2808,7 +2808,7 @@ function seatPlanBlock(t) {
   return `<div id="ficheSeatPlan" class="space-y-3 rounded-xl border border-[#1f293d] bg-[#07090e] p-3">
     <div>
       <h3 class="text-xs font-black uppercase tracking-wider text-white">Plan de salle</h3>
-      <p class="mt-1 text-[11px] leading-relaxed text-gray-400">Chaque case verte fait 5 m, soit une équipe de 5. Au bout des deux doubles rangées du bas, le slot plus court fait 3 m : ce sont les deux tables face à face. Le coin repos et le carré admin ne se réservent pas.</p>
+      <p class="mt-1 text-[11px] leading-relaxed text-gray-400">Chaque case verte fait 5 m, soit une équipe de 5. Au bout de chaque double rangée de gauche, le slot plus court fait 3 m : ce sont les deux tables face à face. Le coin repos et le carré admin ne se réservent pas.</p>
     </div>
     <div id="ficheSeatGrid" data-tournament="${t.id}"></div>
   </div>`;
@@ -2878,7 +2878,7 @@ function paintSeatPlan(tournamentId) {
     <div style="grid-column:3;grid-row:3">${rightBottom}</div>
     <div style="grid-column:3;grid-row:4 / span 2">${seatZone('Carré admin')}</div>
   </div>
-  <p class="mt-3 text-[10px] text-gray-500">42 slots de 5 m et 2 slots de 3 m · ${seatClaims.length} réservée${seatClaims.length > 1 ? 's' : ''}</p>`;
+  <p class="mt-3 text-[10px] text-gray-500">42 slots de 5 m et 5 slots de 3 m · ${seatClaims.length} réservée${seatClaims.length > 1 ? 's' : ''}</p>`;
 }
 
 async function loadSeatPlan(tournamentId) {

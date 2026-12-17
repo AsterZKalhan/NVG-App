@@ -29,7 +29,7 @@ as $$
 declare
   v_uid text := auth.uid()::text;
   v_team uuid;
-  v_codes text[] := ARRAY(SELECT g::text FROM generate_series(1, 44) g);
+  v_codes text[] := ARRAY(SELECT g::text FROM generate_series(1, 47) g);
 begin
   if v_uid is null then
     raise exception 'Connecte-toi pour réserver une table.';
