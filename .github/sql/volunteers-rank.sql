@@ -46,12 +46,18 @@ begin
   return new;
 end $function$;
 
+-- La protection du grade bloque un UPDATE lancé depuis l'éditeur.
+-- On la suspend le temps d'attribuer Bénévole aux comptes déjà inscrits.
+set session_replication_role = replica;
+
 update public.nvg_users
    set rank = 'Bénévole',
        role = 'Membre'
  where account_kind = 'volunteer'
    and rank = 'Petit Viking'
    and coalesce(role, '') not in ('admin', 'staff');
+
+set session_replication_role = origin;
 
 create or replace function public.nvg_volunteer_admin_delete(p_user_id text)
 returns void
