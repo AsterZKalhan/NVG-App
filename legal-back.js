@@ -16,18 +16,20 @@
 
   const LABELS = {
     'letournoides9mondes.nvg-tv.com': 'Retour au Tournoi des 9 Mondes',
+    'virtual-lan.fr': 'Retour au Tournoi des 9 Mondes',
+    'www.virtual-lan.fr': 'Retour au Tournoi des 9 Mondes',
     'bot-discord.nvg-tv.com': 'Retour à l’espace du bot'
   };
 
-  // N'accepte qu'une adresse HTTPS du domaine nvg-tv.com, hors application
-  // elle-même : le paramètre d'URL ne doit jamais servir de redirection ouverte.
+  // N'accepte qu'une adresse HTTPS connue, hors application elle-même :
+  // le paramètre d'URL ne doit jamais servir de redirection ouverte.
   function parseOrigin(raw) {
     if (!raw) return null;
     try {
       const url = new URL(raw);
-      if (url.protocol !== 'https:') return null;
-      if (!/(^|\.)nvg-tv\.com$/i.test(url.hostname)) return null;
-      if (url.hostname === APP_HOST) return null;
+      const host = url.hostname.toLowerCase();
+      const allowed = /(^|\.)nvg-tv\.com$/i.test(host) || host === 'virtual-lan.fr' || host === 'www.virtual-lan.fr';
+      if (url.protocol !== 'https:' || !allowed || host === APP_HOST) return null;
       return url;
     } catch (_err) {
       return null;

@@ -1,7 +1,7 @@
 // Tournoi des 9 Mondes dans l'application : poules, classements et arbre, en lecture seule.
 // Les données sont publiques (mêmes lectures que le site du tournoi).
 
-const T9_SITE_URL = 'https://letournoides9mondes.nvg-tv.com/';
+const T9_SITE_URL = 'https://virtual-lan.fr/';
 const T9_STATUS = { draft: 'Brouillon', open: 'Inscriptions ouvertes', closed: 'Inscriptions fermées', running: 'En cours', finished: 'Terminé', cancelled: 'Annulé' };
 const T9_MATCH_COLUMNS = 'id,tournament_id,phase,round,position,group_name,label,team_a,team_b,status,points_a,points_b,winner_team,created_at';
 let t9Tournaments = [];

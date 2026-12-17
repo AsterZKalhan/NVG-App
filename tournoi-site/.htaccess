@@ -1,0 +1,11 @@
+# Le dossier /tournoides9mondes est servi à la fois sur
+# https://virtual-lan.fr et sur https://letournoides9mondes.nvg-tv.com.
+# On force le HTTPS en gardant le nom demandé dans la barre d'adresse.
+
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+
+  RewriteCond %{HTTP:X-Forwarded-Proto} !https
+  RewriteCond %{HTTPS} off
+  RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
+</IfModule>
