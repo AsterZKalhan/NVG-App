@@ -2864,7 +2864,7 @@ function seatPlanBlock(t) {
   return `<div id="ficheSeatPlan" class="space-y-3 rounded-xl border border-[#1f293d] bg-[#07090e] p-3">
     <div>
       <h3 class="text-xs font-black uppercase tracking-wider text-white">Plan de salle</h3>
-      <p class="mt-1 text-[11px] leading-relaxed text-gray-400">Chaque case verte fait 5 m, soit une équipe de 5. Les slots plus courts font 3 m : deux tables face à face. Le coin repos et le carré admin font la longueur de trois slots plus ce bloc de 3 m. Ils ne se réservent pas.</p>
+      <p class="mt-1 text-[11px] leading-relaxed text-gray-400">Chaque case verte fait 5 m, soit une équipe de 5. Les slots plus courts font 2×3 m : deux tables de 3 m face à face. Le coin repos et le carré admin font la longueur de trois slots plus ce bloc. Ils ne se réservent pas.</p>
       <p id="ficheSeatHint" class="mt-2 text-[11px] leading-relaxed text-gray-300"></p>
     </div>
     <div id="ficheSeatGrid" data-tournament="${t.id}"></div>
@@ -2916,12 +2916,17 @@ function seatTeamLabel(team) {
   return team.tag ? `${team.name} [${team.tag}]` : team.name;
 }
 
-function seatBox(code, text, tone, meters, logoUrl) {
-  const ratio = meters === 3 ? '' : ' style="aspect-ratio:5/1.15"';
+function seatBox(code, text, tone, meters, logoUrl, free) {
   const logo = logoUrl
     ? `<img src="${safeUrl(logoUrl) || './Logos/no-logo.jpeg'}" alt="" onerror="this.onerror=null;this.src='./Logos/no-logo.jpeg'" class="h-5 w-5 shrink-0 rounded-sm object-cover">`
     : '';
-  return `<div class="relative flex h-full w-full min-w-0 flex-row flex-nowrap items-center justify-center gap-1 overflow-hidden rounded-sm border px-1 py-1 ${tone}"${ratio}>
+  if (free) {
+    return `<div class="flex h-full min-h-[2.4rem] w-full flex-col items-center justify-center overflow-hidden rounded-sm border px-1 ${tone}">
+      <span class="text-center text-[12px] font-black leading-none">SLOT ${escapeHtml(code)}</span>
+      <span class="mt-0.5 text-[8px] font-bold uppercase leading-none opacity-80">${text}</span>
+    </div>`;
+  }
+  return `<div class="relative flex h-full min-h-[2.4rem] w-full min-w-0 flex-row flex-nowrap items-center justify-center gap-1 overflow-hidden rounded-sm border px-1 py-1 ${tone}">
     ${logo}
     <span class="min-w-0 text-left text-[9px] font-bold leading-tight" style="display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden">${text}</span>
     <span class="pointer-events-none absolute bottom-0.5 right-1 text-[7px] font-black uppercase leading-none opacity-80">SLOT ${escapeHtml(code)}</span>
@@ -2940,7 +2945,7 @@ function seatCell(tournamentId, code, meters = 5, mode = 'claim') {
     const face = seatBox(code, escapeHtml(seatTeamLabel(mine)), 'border-amber-400 bg-amber-500/20 text-amber-100 ring-2 ring-amber-400', meters, mine?.logo_url || './Logos/no-logo.jpeg');
     return `<button type="button" onclick="selectManageSeat('${tournamentId}','${code}')" class="block h-full w-full min-w-0 p-0 text-left">${face}</button>`;
   }
-  const face = seatBox(code, 'Disponible', 'border-emerald-500/50 bg-emerald-500/15 text-emerald-300', meters);
+  const face = seatBox(code, 'Disponible', 'border-emerald-500/50 bg-emerald-500/15 text-emerald-300', meters, '', true);
   if (seatSelectable(tournamentId)) {
     const action = mode === 'pick' ? `selectManageSeat('${tournamentId}','${code}')` : `claimSeat('${tournamentId}','${code}')`;
     return `<button type="button" onclick="${action}" class="block h-full w-full min-w-0 p-0 text-left transition hover:brightness-125">${face}</button>`;
@@ -2959,7 +2964,7 @@ function seatDouble(tournamentId, block, keepScale, mode) {
   const side = block.extra
     ? `<div style="grid-column:${sideLeft ? 1 : 4};grid-row:1 / span 2;min-width:0">${seatCell(tournamentId, block.extra, 3, mode)}</div>`
     : '';
-  return `<div class="grid w-full min-w-0 items-stretch" style="grid-template-columns:${columns};gap:2px 1px">${side}${tops}${bottoms}</div>`;
+  return `<div class="grid w-full min-w-0" style="grid-template-columns:${columns};grid-template-rows:2.75rem 2.75rem;gap:2px 1px">${side}${tops}${bottoms}</div>`;
 }
 
 function seatZone(label) {
@@ -2977,7 +2982,7 @@ function seatGridHtml(tournamentId, mode) {
     <div style="grid-column:3;grid-row:3">${rightBottom}</div>
     <div style="grid-column:3;grid-row:4 / span 2">${seatZone('Carré admin')}</div>
   </div>
-  <p class="mt-3 text-[10px] text-gray-500">42 slots de 5 m et 6 slots de 3 m · ${seatClaims.length} réservée${seatClaims.length > 1 ? 's' : ''}</p>`;
+  <p class="mt-3 text-[10px] text-gray-500">42 slots de 5 m et 6 slots de 2×3 m · ${seatClaims.length} réservée${seatClaims.length > 1 ? 's' : ''}</p>`;
 }
 
 function paintSeatPlan(tournamentId) {
