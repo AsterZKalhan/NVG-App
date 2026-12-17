@@ -40,6 +40,15 @@
       font-feature-settings: "liga" 1, "clig" 1;
       line-height: 1.15;
     }
+    .vlan-banner { position: relative; width: 100vw; left: 50%; transform: translateX(-50%); margin-top: -2rem; height: 11rem; overflow: hidden; }
+    @media (min-width: 768px) { .vlan-banner { height: 16rem; } }
+    .vlan-banner img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center; }
+    .vlan-banner-scrim { position: absolute; inset: 0; background: linear-gradient(90deg, transparent 0%, rgba(0,0,0,.78) 28%, rgba(0,0,0,.78) 72%, transparent 100%); }
+    .vlan-banner-title { position: relative; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
+    .vlan-l-virtual, .vlan-l-lan { display: inline-block; transform: scaleX(-1); }
+    .vlan-l-virtual { color: #e10600; }
+    .vlan-l-lan { color: #fff; }
+    .vlan-red { color: #e10600; }
     .app-bg {
       background-color: #000;
       background-image: url('./Logos/fond-app.svg');
@@ -101,6 +110,14 @@
   <main class="max-w-6xl mx-auto px-4 py-8 space-y-8">
     <!-- ACCUEIL -->
     <section id="tab-home" class="tab-content space-y-8">
+      <div class="vlan-banner">
+        <img src="./Logos/banniere-virtual-lan.jpg" alt="">
+        <div class="vlan-banner-scrim"></div>
+        <div class="vlan-banner-title px-4">
+          <p class="font-voltage text-3xl sm:text-5xl md:text-6xl text-white whitespace-nowrap">VIRTUA<span class="vlan-l-virtual">L</span><span class="vlan-red"> - </span><span class="vlan-l-lan">L</span><span class="vlan-red">AN</span></p>
+          <p class="mt-2 text-[11px] sm:text-sm font-black tracking-[0.2em] text-white">LA PREMIERE LAN <span class="vlan-red">NORMANDE</span></p>
+        </div>
+      </div>
       <div class="relative overflow-hidden bg-[#121722] border border-[#1f293d] rounded-3xl p-6 md:p-10">
         <div class="absolute -right-16 -top-16 w-72 h-72 bg-red-600/10 rounded-full blur-3xl"></div>
         <div class="relative flex flex-col md:flex-row items-center gap-8">
