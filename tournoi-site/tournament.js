@@ -3015,6 +3015,7 @@ async function releaseSeat(tournamentId) {
     const { error } = await supabaseClient.rpc('nvg_tournament_release_seat', { p_tournament: tournamentId });
     if (error) throw new Error(error.message);
     pendingSeatCode = null;
+    if (viewingFicheTournamentId === tournamentId) ficheRosterLoadedFor = null;
     notify('Slot libéré. Tu peux en choisir un autre.');
     await loadSeatPlan(tournamentId);
     if (manageTournamentId === tournamentId) await loadMember();
@@ -3031,6 +3032,7 @@ async function claimSeat(tournamentId, code) {
     if (error) throw new Error(error.message);
     notify('Table réservée pour ton équipe.');
     pendingSeatCode = null;
+    if (viewingFicheTournamentId === tournamentId) ficheRosterLoadedFor = null;
     await loadSeatPlan(tournamentId);
     if (manageTournamentId === tournamentId) await loadMember();
   } catch (err) {
@@ -3094,14 +3096,17 @@ function rosterCard(t, r) {
   const members = Array.isArray(r.members) ? r.members : [];
   return `<div class="rounded-xl border border-[#1f293d] bg-[#07090e] p-3 space-y-2">
     <div class="flex flex-wrap items-start justify-between gap-2">
-      <div class="flex min-w-0 items-center gap-2.5">
-        <img src="${safeUrl(r.logo_url) || './Logos/no-logo.jpeg'}" alt="" onerror="this.onerror=null;this.src='./Logos/no-logo.jpeg'" class="h-9 w-9 shrink-0 rounded-lg border border-white/10 bg-white/5 object-cover">
+      <div class="flex min-w-0 items-center gap-3">
+        <img src="${safeUrl(r.logo_url) || './Logos/no-logo.jpeg'}" alt="" onerror="this.onerror=null;this.src='./Logos/no-logo.jpeg'" class="h-16 w-16 shrink-0 rounded-xl border border-white/10 bg-white/5 object-cover">
         <p class="min-w-0 truncate text-xs font-black text-white">${escapeHtml(r.name)}${r.tag ? ` <span class="text-gray-500">[${escapeHtml(r.tag)}]</span>` : ''}</p>
       </div>
-      <div class="flex flex-wrap items-center gap-1.5">${rosterStatusBadge(confirmed)}${rosterPaymentBadge(r.paid_members > 0, 'En attente de paiement d’au moins un joueur')}</div>
+      <div class="flex flex-col items-end gap-1.5">
+        <div class="flex flex-wrap items-center justify-end gap-1.5">${rosterStatusBadge(confirmed)}${rosterPaymentBadge(r.paid_members > 0, 'En attente de paiement d’au moins un joueur')}</div>
+        ${r.seat_code ? `<span class="text-[10px] font-black uppercase tracking-wider text-amber-300">${escapeHtml(seatTitle(r.seat_code))}</span>` : ''}
+      </div>
     </div>
-    <div class="flex flex-wrap gap-1.5 pl-[46px]">${members.map((m) => `<span class="rounded border px-2 py-0.5 text-[10px] ${m.paid ? 'border-emerald-500/40 bg-emerald-500/10 font-bold text-emerald-400' : 'border-[#1f293d] text-gray-300'}">${escapeHtml(m.pseudo || 'Joueur')}</span>`).join('')}</div>
-    <p class="pl-[46px] text-[10px] text-gray-500">${Number(r.paid_members) || 0} / ${Number(r.members_count) || 0} joueur(s) ont réglé leur billet</p>
+    <div class="flex flex-wrap gap-1.5 pl-[4.75rem]">${members.map((m) => `<span class="rounded border px-2 py-0.5 text-[10px] ${m.paid ? 'border-emerald-500/40 bg-emerald-500/10 font-bold text-emerald-400' : 'border-[#1f293d] text-gray-300'}">${escapeHtml(m.pseudo || 'Joueur')}</span>`).join('')}</div>
+    <p class="pl-[4.75rem] text-[10px] text-gray-500">${Number(r.paid_members) || 0} / ${Number(r.members_count) || 0} joueur(s) ont réglé leur billet</p>
   </div>`;
 }
 
@@ -3153,6 +3158,11 @@ async function loadFicheRoster(tournamentId) {
     box.innerHTML = `<p class="text-xs text-red-400">Liste indisponible : ${escapeHtml(error.message)}</p>`;
     return;
   }
+  const { data: seats } = await supabaseClient.from('nvg_tournament_seats')
+    .select('team_id, code')
+    .eq('tournament_id', tournamentId);
+  const seatByTeam = new Map((seats || []).map((seat) => [seat.team_id, seat.code]));
+  rows.forEach((row) => { row.seat_code = seatByTeam.get(row.team_id) || ''; });
   ficheRosterLoadedFor = tournamentId;
   const t = tournamentById(tournamentId) || {};
   const confirmed = rows.filter((r) => r.status === 'confirmed').length;
