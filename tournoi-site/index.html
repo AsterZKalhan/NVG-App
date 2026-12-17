@@ -367,7 +367,7 @@
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div class="min-w-0">
               <h2 class="text-sm font-black text-white">👥 Joueurs</h2>
-              <p class="text-[11px] text-gray-400">Pseudo, identité et inscriptions. Les rangs et rôles restent gérés dans l'application NVG.</p>
+              <p class="text-[11px] text-gray-400">Pseudo, identité, inscriptions et grade du compte.</p>
             </div>
             <input id="adminPlayerSearch" oninput="renderAdminPlayers()" placeholder="Rechercher un pseudo, nom ou e-mail" class="w-full sm:w-72 bg-[#07090e] border border-[#1f293d] rounded-xl px-4 py-2 text-xs text-white">
           </div>
@@ -398,6 +398,13 @@
             <label class="block">
               <span class="mb-1 block text-[10px] font-black uppercase tracking-wider text-gray-400">Nom</span>
               <input id="playerLastName" placeholder="Nom" class="w-full bg-[#07090e] border border-[#1f293d] rounded-xl px-4 py-2.5 text-xs text-white">
+            </label>
+            <label class="block sm:col-span-2">
+              <span class="mb-1 block text-[10px] font-black uppercase tracking-wider text-gray-400">Grade</span>
+              <select id="playerGrade" class="w-full bg-[#07090e] border border-[#1f293d] rounded-xl px-4 py-2.5 text-xs text-white">
+                <option value="joueur">JOUEUR</option>
+                <option value="admin">ADMIN</option>
+              </select>
             </label>
           </div>
           <div class="flex flex-wrap gap-2">

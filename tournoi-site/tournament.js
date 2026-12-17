@@ -4636,6 +4636,7 @@ function editPlayer(id) {
   if ($('playerFirstName')) $('playerFirstName').value = player.first_name || '';
   if ($('playerLastName')) $('playerLastName').value = player.last_name || '';
   if ($('playerBirthDate')) $('playerBirthDate').value = player.birth_date || '';
+  if ($('playerGrade')) $('playerGrade').value = playerIsAdmin(player) ? 'admin' : 'joueur';
   const panel = $('adminPlayerEdit');
   if (!panel) return;
   panel.classList.remove('hidden');
@@ -4651,12 +4652,26 @@ async function savePlayer() {
   if (!editingPlayerId) return;
   const name = $('playerName').value.trim();
   if (name.length < 2) { notify('Choisis un pseudo d’au moins 2 caractères.', true); return; }
+  const player = adminPlayers.find((p) => p.id === editingPlayerId);
+  const wantAdmin = $('playerGrade')?.value === 'admin';
+  if (player && wantAdmin !== playerIsAdmin(player) && !wantAdmin && editingPlayerId === currentUser?.id) {
+    if (!window.confirm('Retirer ton grade ADMIN ? Tu n’auras plus accès à cette page.')) return;
+  }
   const patch = {
     name,
     first_name: $('playerFirstName').value.trim() || null,
     last_name: $('playerLastName').value.trim() || null,
     birth_date: $('playerBirthDate').value || null
   };
+  if (player && wantAdmin !== playerIsAdmin(player)) {
+    if (wantAdmin) {
+      patch.role = 'admin';
+      patch.rank = (player.rank === 'Grand Jarl' || player.rank === 'Divinité') ? player.rank : 'Grand Jarl';
+    } else {
+      patch.role = 'Membre';
+      patch.rank = 'Petit Viking';
+    }
+  }
   const { error } = await supabaseClient.from('nvg_users').update(patch).eq('id', editingPlayerId);
   if (error) { notify('Erreur : ' + error.message, true); return; }
   notify('Joueur mis à jour.');
