@@ -2384,9 +2384,12 @@ async function insertStandardBracket(tournamentId, teams, keepOrder = false, thi
   const firstRound = [];
   for (let i = 0; i < size; i += 2) firstRound.push([seedOf(order[i]), seedOf(order[i + 1])]);
   const totalRounds = Math.log2(size);
+  const host = tournamentById(tournamentId);
+  const bo3Final = isNineWorlds(host) && standardFormat(host) === 'groups_playoffs';
+  const playRounds = bo3Final ? totalRounds - 1 : totalRounds;
   let previous = [];
   let semis = [];
-  for (let round = 1; round <= totalRounds; round += 1) {
+  for (let round = 1; round <= playRounds; round += 1) {
     const count = size / (2 ** round);
     const rows = [];
     for (let pos = 1; pos <= count; pos += 1) {
@@ -2422,6 +2425,25 @@ async function insertStandardBracket(tournamentId, teams, keepOrder = false, thi
     }
     if (round === totalRounds - 1) semis = data;
     previous = data;
+  }
+  if (bo3Final && previous.length) {
+    const finals = [1, 2, 3].map((n) => ({
+      tournament_id: tournamentId,
+      phase: 'grand',
+      round: totalRounds,
+      position: n,
+      label: `Finale · jeu ${n}`,
+      status: 'scheduled'
+    }));
+    const { data: finalRows, error: finalError } = await supabaseClient.from('nvg_tournament_matches').insert(finals).select('id,position');
+    if (finalError) return finalError;
+    const anchor = finalRows.find((row) => row.position === 1) || finalRows[0];
+    for (const semi of previous) {
+      const { error: linkError } = await supabaseClient.from('nvg_tournament_matches')
+        .update({ next_match_id: anchor.id, next_slot: semi.position % 2 === 1 ? 'a' : 'b' })
+        .eq('id', semi.id);
+      if (linkError) return linkError;
+    }
   }
   if (thirdPlace && totalRounds >= 2) {
     const { data: third, error: thirdError } = await supabaseClient.from('nvg_tournament_matches')
@@ -2767,21 +2789,43 @@ function standardTreeCard(m) {
   </div>`;
 }
 
-function standardTreeHtml(list) {
-  const rounds = [...new Set(list.map((m) => m.round))].sort((a, b) => a - b);
-  const count = rounds.length;
+function standardTreeHtml(list, finals = []) {
+  let rounds = [...new Set(list.map((m) => m.round))].sort((a, b) => a - b);
+  let series = finals;
+  if (!series.length && rounds.length > 1) {
+    const host = tournamentById(list[0]?.tournament_id);
+    if (isNineWorlds(host) && standardFormat(host) === 'groups_playoffs') {
+      const last = rounds[rounds.length - 1];
+      const lastMatches = list.filter((m) => m.round === last);
+      if (lastMatches.length === 1) {
+        rounds = rounds.slice(0, -1);
+        series = [1, 2, 3].map((n) => ({ ...lastMatches[0], id: `${lastMatches[0].id}-j${n}`, label: `Jeu ${n}`, position: n }));
+      }
+    }
+  }
+  const count = rounds.length + (series.length ? 1 : 0);
   const first = list.filter((m) => m.round === rounds[0]).length;
   const rowsTotal = first * 2;
   const labels = rounds.map((round, ri) => `<div style="grid-column:${ri + 1};grid-row:1" class="text-center">
       <p class="text-[10px] font-black uppercase tracking-wider text-gray-400">${escapeHtml(bracketRoundLabel(round, count))}</p>
       ${standardRoundGameTag(list.find((m) => m.round === round), true)}
     </div>`);
+  if (series.length) {
+    const t = tournamentById(series[0].tournament_id);
+    labels.push(`<div style="grid-column:${rounds.length + 1};grid-row:1" class="text-center">
+      <p class="text-[10px] font-black uppercase tracking-wider text-gray-400">Grande finale</p>
+      <div class="mt-0.5 text-[9px] font-bold text-violet-300">${[1, 2, 3].map((n) => {
+        const gameId = t ? standardRoundGameId(t, `F${n}`) : null;
+        return gameId ? `<p class="truncate">Jeu ${n} · ${escapeHtml(gameName(gameId))}</p>` : `<p>Jeu ${n}</p>`;
+      }).join('')}</div>
+    </div>`);
+  }
   const cards = rounds.flatMap((round, ri) => {
     const span = 2 ** (ri + 1);
     return list.filter((m) => m.round === round)
       .sort((a, b) => a.position - b.position)
       .map((m, p) => {
-        const hasNext = ri < count - 1;
+        const hasNext = ri < rounds.length - 1 || (ri === rounds.length - 1 && series.length);
         const upper = p % 2 === 0;
         const connectors = hasNext ? `
           <span class="absolute" style="right:-12px;top:50%;width:12px;border-top:1px solid ${TREE_LINE}"></span>
@@ -2792,23 +2836,34 @@ function standardTreeHtml(list) {
         </div>`;
       });
   });
+  const finalColumn = series.length ? `<div class="flex flex-col justify-center gap-2" style="grid-column:${rounds.length + 1};grid-row:2 / span ${rowsTotal}">
+    ${series.map((m, index) => `<div>
+      <p class="mb-1 text-center text-[9px] font-black uppercase tracking-wider text-amber-300">${escapeHtml(m.label || `Jeu ${index + 1}`)}</p>
+      ${standardTreeCard(m)}
+    </div>`).join('')}
+  </div>` : '';
   return `<div class="overflow-x-auto pb-2">
     <div class="grid" style="grid-template-columns:repeat(${count},minmax(170px,1fr));column-gap:24px;grid-template-rows:auto repeat(${rowsTotal},${TREE_ROW_PX}px);min-width:${count * 200}px">
       ${labels.join('')}
       ${cards.join('')}
+      ${finalColumn}
     </div>
   </div>`;
 }
 
 // Tableau public : arbre pour le tableau et les gagnants, cartes pour le repêchage, la finale et la petite finale.
 function standardBracketPublicHtml(matches) {
+  const tournament = tournamentById(matches[0]?.tournament_id);
+  const nineFinal = isNineWorlds(tournament) && standardFormat(tournament) === 'groups_playoffs';
   return ['bracket', 'winners', 'losers', 'grand', 'third'].map((phase) => {
     const list = matches.filter((m) => m.phase === phase);
     if (!list.length) return '';
+    if (phase === 'grand' && nineFinal && matches.some((m) => m.phase === 'bracket' || m.phase === 'winners')) return '';
     if (phase === 'bracket' || phase === 'winners') {
+      const finals = nineFinal ? matches.filter((m) => m.phase === 'grand') : [];
       return `<div class="space-y-2">
         <h4 class="text-[10px] font-black uppercase tracking-wider text-amber-300">${phase === 'bracket' ? 'Tableau' : 'Tableau des gagnants'}</h4>
-        ${standardTreeHtml(list)}
+        ${standardTreeHtml(list, finals)}
       </div>`;
     }
     return standardBracketHtml(list, (m) => standardPublicMatchCard(m, '', false));
@@ -3243,11 +3298,18 @@ function standardSkeletonHtml(t) {
   }
   const rounds = Math.log2(standardTreeSize(t));
   const phase = format === 'double_elim' || cfg.tree === 'double' ? 'winners' : 'bracket';
+  const nineFinal = isNineWorlds(t) && format === 'groups_playoffs' && phase === 'bracket';
   const skeleton = [];
-  for (let r = 1; r <= rounds; r += 1) {
+  const lastRound = nineFinal ? rounds - 1 : rounds;
+  for (let r = 1; r <= lastRound; r += 1) {
     const count = 2 ** (rounds - r);
     for (let p = 1; p <= count; p += 1) {
       skeleton.push({ id: `sk-${phase}-${r}-${p}`, tournament_id: t.id, phase, round: r, position: p, team_a: null, team_b: null, status: 'scheduled', points_a: null, points_b: null, winner_team: null, group_name: null, label: '' });
+    }
+  }
+  if (nineFinal) {
+    for (let n = 1; n <= 3; n += 1) {
+      skeleton.push({ id: `sk-grand-${n}`, tournament_id: t.id, phase: 'grand', round: rounds, position: n, team_a: null, team_b: null, status: 'scheduled', points_a: null, points_b: null, winner_team: null, group_name: null, label: `Jeu ${n}` });
     }
   }
   html += `<div class="space-y-2">
@@ -3509,7 +3571,11 @@ function standardRoundKeys(t) {
   return keys;
 }
 
-function standardRoundKeyLabel(key, format = 'groups_playoffs') {
+function standardRoundKeyLabel(key, format = 'groups_playoffs', t = null) {
+  if (key.startsWith('B') && t && isNineWorlds(t)) {
+    const total = Math.log2(standardTreeSize(t));
+    return bracketRoundLabel(Number(key.slice(1)), total);
+  }
   if (key.startsWith('P')) {
     const n = key.slice(1);
     if (format === 'swiss') return `Ronde ${n}`;
@@ -3562,7 +3628,7 @@ function standardRoundGamesForm(t) {
       <p class="text-[10px] text-gray-500">Un jeu par tour, qu’un jeu peut retrouver à un autre tour. Modifiable avant ou pendant l’évènement : les matchs à venir prennent le jeu de leur tour.</p>
       <div class="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
         ${standardRoundKeys(t).map((key) => `<label class="block">
-          <span class="mb-0.5 block text-[9px] font-black uppercase tracking-wider text-gray-500">${escapeHtml(standardRoundKeyLabel(key, standardFormat(t)))}</span>
+          <span class="mb-0.5 block text-[9px] font-black uppercase tracking-wider text-gray-500">${escapeHtml(standardRoundKeyLabel(key, standardFormat(t), t))}</span>
           <select id="std-rg-${key}" class="${MANAGE_INPUT_CLASS}">${options(current[key])}</select>
         </label>`).join('')}
       </div>
@@ -3654,9 +3720,17 @@ async function saveStandardBo3Result(match, t) {
 async function advanceStandardMatch(match, winnerId, loserId) {
   const now = new Date().toISOString();
   if (match.next_match_id && match.next_slot && winnerId) {
+    const column = match.next_slot === 'a' ? 'team_a' : 'team_b';
     await supabaseClient.from('nvg_tournament_matches')
-      .update({ [match.next_slot === 'a' ? 'team_a' : 'team_b']: winnerId, updated_at: now })
+      .update({ [column]: winnerId, updated_at: now })
       .eq('id', match.next_match_id);
+    const next = tournamentMatches.find((row) => row.id === match.next_match_id);
+    if (next?.phase === 'grand') {
+      const siblings = tournamentMatches.filter((row) => row.tournament_id === next.tournament_id && row.phase === 'grand' && row.id !== next.id);
+      await Promise.all(siblings.map((row) => supabaseClient.from('nvg_tournament_matches')
+        .update({ [column]: winnerId, updated_at: now })
+        .eq('id', row.id)));
+    }
   }
   if (match.loser_next_match_id && match.loser_next_slot && loserId) {
     await supabaseClient.from('nvg_tournament_matches')
@@ -5566,7 +5640,7 @@ function renderTourStdRoundGames() {
     + games.map((g) => `<option value="${g.id}" ${g.id === selected ? 'selected' : ''}>${escapeHtml(gameOptionLabel(g))}</option>`).join('');
   const preview = stdRoundGamesPreviewTournament();
   grid.innerHTML = standardRoundKeys(preview).map((key) => `<label class="block">
-    <span class="mb-0.5 block text-[9px] font-black uppercase tracking-wider text-gray-500">${escapeHtml(standardRoundKeyLabel(key, preview.format_config.format))}</span>
+    <span class="mb-0.5 block text-[9px] font-black uppercase tracking-wider text-gray-500">${escapeHtml(standardRoundKeyLabel(key, preview.format_config.format, preview))}</span>
     <select id="tour-rg-${key}" data-round-key="${key}" class="w-full bg-[#07090e] border border-[#1f293d] rounded-xl px-2 py-2 text-[11px] text-white">${options(current[key] || '')}</select>
   </label>`).join('');
 }
