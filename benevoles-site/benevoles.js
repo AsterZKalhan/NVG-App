@@ -258,7 +258,7 @@ function friendlyAuthError(message) {
   const raw = String(message || '');
   const lower = raw.toLowerCase();
   if (lower.includes('invalid login')) return 'e-mail ou mot de passe incorrect.';
-  if (lower.includes('email not confirmed')) return 'confirme d\'abord l\'adresse e-mail reçue.';
+  if (lower.includes('email not confirmed')) return 'ouvre d\'abord le lien reçu par e-mail pour activer le compte.';
   if (lower.includes('already registered') || lower.includes('already been registered')) return 'un compte existe déjà avec cet e-mail.';
   if (lower.includes('password')) return 'mot de passe trop court (8 caractères minimum).';
   return raw;
@@ -288,42 +288,9 @@ function showAuthForm(mode) {
   if (confirm) {
     const email = sessionStorage.getItem(PENDING_EMAIL_KEY) || '';
     $('confirmLead').textContent = email
-      ? 'Un e-mail a été envoyé à ' + email + '. Copie le lien de confirmation et colle-le ici : la validation se fait sur cette page.'
-      : 'Copie le lien de confirmation reçu par e-mail et colle-le ici. La validation se fait sur cette page.';
+      ? 'Un mail a été envoyé à ' + email + '. Ouvre le lien « Confirm email address » pour activer le compte, puis reviens te connecter.'
+      : 'Ouvre le lien « Confirm email address » reçu par e-mail, puis reviens te connecter.';
   }
-}
-
-function confirmationFromLink(raw) {
-  let url;
-  try { url = new URL(String(raw || '').trim()); } catch (_err) { return null; }
-  const type = url.searchParams.get('type') || 'signup';
-  const tokenHash = url.searchParams.get('token_hash') || url.searchParams.get('token');
-  if (tokenHash) return { token_hash: tokenHash, type };
-  const code = url.searchParams.get('code');
-  if (code) return { code };
-  const hash = new URLSearchParams((url.hash || '').replace(/^#/, ''));
-  if (hash.get('access_token') && hash.get('refresh_token')) {
-    return { access_token: hash.get('access_token'), refresh_token: hash.get('refresh_token') };
-  }
-  return null;
-}
-
-async function applyConfirmation(payload) {
-  if (payload.token_hash) {
-    const { error } = await supabaseClient.auth.verifyOtp({ token_hash: payload.token_hash, type: payload.type });
-    if (error) throw error;
-    return;
-  }
-  if (payload.code) {
-    const { error } = await supabaseClient.auth.exchangeCodeForSession(payload.code);
-    if (error) throw error;
-    return;
-  }
-  const { error } = await supabaseClient.auth.setSession({
-    access_token: payload.access_token,
-    refresh_token: payload.refresh_token
-  });
-  if (error) throw error;
 }
 
 async function consumeAuthReturn() {
@@ -763,42 +730,43 @@ $('sheetPhotoClear').addEventListener('click', () => {
   paintSheetPhoto('');
 });
 
-$('confirmSubmit').addEventListener('click', async () => {
-  const errorEl = $('confirmError');
-  const infoEl = $('confirmInfo');
-  errorEl.classList.add('hidden');
-  infoEl.classList.add('hidden');
-  const payload = confirmationFromLink($('confirmLink').value);
-  if (!payload) {
-    errorEl.textContent = 'Colle le lien complet reçu dans l\'e-mail de confirmation.';
-    errorEl.classList.remove('hidden');
-    return;
-  }
-  $('confirmSubmit').disabled = true;
-  try {
-    await applyConfirmation(payload);
-    justConfirmed = true;
-    $('confirmLink').value = '';
-    await loadSession();
-  } catch (err) {
-    errorEl.textContent = 'Validation impossible : ' + friendlyAuthError(err.message || err);
-    errorEl.classList.remove('hidden');
-  } finally {
-    $('confirmSubmit').disabled = false;
-  }
-});
+let confirmResendTimer = null;
+
+function startConfirmResendCooldown(seconds = 10) {
+  const btn = $('resendConfirm');
+  if (!btn) return;
+  if (confirmResendTimer) clearInterval(confirmResendTimer);
+  let left = seconds;
+  const tick = () => {
+    if (left > 0) {
+      btn.disabled = true;
+      btn.textContent = 'Renvoyer le mail (' + left + ')';
+      left -= 1;
+      return;
+    }
+    btn.disabled = false;
+    btn.textContent = 'Renvoyer le mail';
+    clearInterval(confirmResendTimer);
+    confirmResendTimer = null;
+  };
+  tick();
+  confirmResendTimer = setInterval(tick, 1000);
+}
 
 $('resendConfirm').addEventListener('click', async () => {
   const errorEl = $('confirmError');
   const infoEl = $('confirmInfo');
+  const btn = $('resendConfirm');
   errorEl.classList.add('hidden');
   infoEl.classList.add('hidden');
+  if (btn.disabled) return;
   const email = sessionStorage.getItem(PENDING_EMAIL_KEY) || '';
   if (!email) {
     errorEl.textContent = 'Saisis à nouveau ton e-mail depuis « Créer un compte » pour renvoyer le message.';
     errorEl.classList.remove('hidden');
     return;
   }
+  startConfirmResendCooldown(10);
   const { error } = await supabaseClient.auth.resend({
     type: 'signup',
     email,
@@ -809,7 +777,7 @@ $('resendConfirm').addEventListener('click', async () => {
     errorEl.classList.remove('hidden');
     return;
   }
-  infoEl.textContent = 'E-mail renvoyé à ' + email + '.';
+  infoEl.textContent = 'Nouveau lien envoyé à ' + email + '. Ouvre le mail pour activer le compte.';
   infoEl.classList.remove('hidden');
 });
 
