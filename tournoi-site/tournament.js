@@ -7278,6 +7278,9 @@ function showAuthForm(mode) {
   const login = mode !== 'signup';
   $('loginForm').classList.toggle('hidden', !login);
   $('signupForm').classList.toggle('hidden', login);
+  if ($('emailCodePanel')?.classList.contains('hidden')) {
+    $('emailCodeOpen')?.classList.toggle('hidden', !login);
+  }
   $('loginError').classList.add('hidden');
   $('signupError').classList.add('hidden');
   $('signupInfo').classList.add('hidden');
