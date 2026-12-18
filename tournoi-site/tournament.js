@@ -5851,8 +5851,8 @@ async function selectAdminTab(name, options = {}) {
   } else if (adminTab === 'games') {
     renderTournamentGamesView();
   }
-  if (adminTab !== 'regs') stopAdminRegsRefresh();
-  if (adminTab !== 'players') stopAdminPlayersRefresh();
+  if (adminTab === 'regs' || adminTab === 'players' || adminTab === 'teams') startAdminLiveRefresh();
+  else stopAdminLiveRefresh();
   renderAdminTabs();
   applyAdminView();
 }
@@ -5948,56 +5948,89 @@ function showAdminTeams(tournamentId) {
   renderAdminTeams();
 }
 
-let adminPlayersTimer = null;
-let adminPlayersRefreshing = false;
+let adminLiveTimer = null;
+let adminLiveRefreshing = false;
 
-function stopAdminPlayersRefresh() {
-  if (adminPlayersTimer) clearInterval(adminPlayersTimer);
-  adminPlayersTimer = null;
+function stopAdminLiveRefresh() {
+  if (adminLiveTimer) clearInterval(adminLiveTimer);
+  adminLiveTimer = null;
 }
 
-function startAdminPlayersRefresh() {
-  if (adminPlayersTimer) return;
-  adminPlayersTimer = setInterval(() => { refreshAdminPlayersLive(); }, 5000);
+function startAdminLiveRefresh() {
+  if (adminLiveTimer) return;
+  adminLiveTimer = setInterval(() => { refreshAdminLive(); }, 5000);
 }
 
-function adminPlayersPaySignature(tournamentId) {
-  return adminEventPlayers
-    .filter((p) => p.tournament_id === tournamentId)
-    .map((p) => `${p.user_id}:${p.payment_status || ''}`)
+function adminLiveSignature(tournamentId) {
+  const regs = adminRegs
+    .filter((r) => r.tournament_id === tournamentId)
+    .map((r) => `${r.id}:${r.status}:${r.payment_status}:${r.team_id || ''}`)
     .sort()
     .join('|');
+  const players = adminEventPlayers
+    .filter((p) => p.tournament_id === tournamentId)
+    .map((p) => `${p.user_id}:${p.payment_status || ''}:${p.platform_id || ''}`)
+    .sort()
+    .join('|');
+  const teams = adminTeams
+    .filter((team) => team.tournament_id === tournamentId)
+    .map((team) => {
+      const members = (team.nvg_tournament_team_members || []).map((m) => `${m.user_id}:${m.role}`).sort().join(',');
+      return `${team.id}:${team.name}:${team.tag || ''}:${team.logo_url || ''}:${team.invite_code}:${members}`;
+    })
+    .sort()
+    .join('|');
+  return `${regs}#${players}#${teams}`;
 }
 
-async function refreshAdminPlayersLive() {
-  const panel = $('adminTeamsPanel');
-  if (!isAdmin || adminTab !== 'players' || !viewingTeamsTournamentId || !panel || panel.classList.contains('hidden')) {
-    stopAdminPlayersRefresh();
+async function refreshAdminLive() {
+  const live = adminTab === 'regs' || adminTab === 'players' || adminTab === 'teams';
+  const panel = adminTab === 'regs' ? $('adminRegs') : $('adminTeamsPanel');
+  const tournamentId = adminTab === 'regs' ? viewingTournamentId : viewingTeamsTournamentId;
+  if (!isAdmin || !live || !tournamentId || !panel || panel.classList.contains('hidden')) {
+    stopAdminLiveRefresh();
     return;
   }
-  if (adminPlayersRefreshing) return;
-  adminPlayersRefreshing = true;
+  if (adminLiveRefreshing) return;
+  const active = document.activeElement;
+  if (active && panel.contains(active) && /^(INPUT|TEXTAREA|SELECT)$/.test(active.tagName)) return;
+  adminLiveRefreshing = true;
   try {
-    const before = adminPlayersPaySignature(viewingTeamsTournamentId);
-    const { data, error } = await supabaseClient.from('nvg_tournament_players')
-      .select('tournament_id,user_id,platform_id,joined_at,payment_status,payment_reference,paid_at,nvg_users(name,first_name,last_name,email)')
-      .order('joined_at', { ascending: false })
-      .limit(2000);
-    if (error || adminTab !== 'players' || !viewingTeamsTournamentId || panel.classList.contains('hidden')) return;
-    adminEventPlayers = data || [];
-    if (adminPlayersPaySignature(viewingTeamsTournamentId) === before) return;
+    const before = adminLiveSignature(tournamentId);
+    const [regsRes, playersRes, teamsRes] = await Promise.all([
+      supabaseClient.from('nvg_tournament_registrations')
+        .select('id,tournament_id,status,platform_id,payment_status,payment_reference,paid_at,created_at,user_id,team_id,nvg_tournament_teams(name,tag,logo_url),nvg_users(name,first_name,last_name,birth_date)')
+        .order('created_at', { ascending: false })
+        .limit(500),
+      supabaseClient.from('nvg_tournament_players')
+        .select('tournament_id,user_id,platform_id,joined_at,payment_status,payment_reference,paid_at,nvg_users(name,first_name,last_name,email)')
+        .order('joined_at', { ascending: false })
+        .limit(2000),
+      supabaseClient.from('nvg_tournament_teams')
+        .select('id,tournament_id,name,tag,logo_url,invite_code,captain_id,created_at,nvg_tournament_team_members(user_id,role,nvg_users(name))')
+        .order('created_at', { ascending: false })
+        .limit(500)
+    ]);
+    const stillOnPanel = adminTab === 'regs' ? panel.id === 'adminRegs' : panel.id === 'adminTeamsPanel';
+    if (!stillOnPanel || panel.classList.contains('hidden')) return;
+    if (regsRes.error || playersRes.error || teamsRes.error) return;
+    adminRegs = regsRes.data || [];
+    adminEventPlayers = playersRes.data || [];
+    adminTeams = teamsRes.data || [];
+    if (adminLiveSignature(tournamentId) === before) return;
     const top = panel.scrollTop;
-    renderAdminTeams();
+    if (adminTab === 'regs') showAdminRegs(tournamentId);
+    else renderAdminTeams();
     applyAdminView();
     panel.scrollTop = top;
   } finally {
-    adminPlayersRefreshing = false;
+    adminLiveRefreshing = false;
   }
 }
 
 function closeAdminTeams() {
   viewingTeamsTournamentId = null;
-  stopAdminPlayersRefresh();
+  stopAdminLiveRefresh();
   $('adminTeamsPanel')?.classList.add('hidden');
 }
 
@@ -6199,7 +6232,7 @@ function renderAdminTeams() {
     </section>`;
   filterAdminTeamsView();
   panel.classList.remove('hidden');
-  if (adminTab === 'players') startAdminPlayersRefresh();
+  if (adminTab === 'players' || adminTab === 'teams') startAdminLiveRefresh();
 }
 
 // Filtre les joueurs et les équipes du panneau selon les champs de recherche.
@@ -6281,53 +6314,9 @@ async function adminDeleteTeam(teamId) {
   await loadAdmin();
 }
 
-let adminRegsTimer = null;
-let adminRegsRefreshing = false;
-
-function stopAdminRegsRefresh() {
-  if (adminRegsTimer) clearInterval(adminRegsTimer);
-  adminRegsTimer = null;
-}
-
-function startAdminRegsRefresh() {
-  if (adminRegsTimer) return;
-  adminRegsTimer = setInterval(() => { refreshAdminRegsLive(); }, 5000);
-}
-
-async function refreshAdminRegsLive() {
-  const panel = $('adminRegs');
-  if (!isAdmin || adminTab !== 'regs' || !viewingTournamentId || !panel || panel.classList.contains('hidden')) {
-    stopAdminRegsRefresh();
-    return;
-  }
-  if (adminRegsRefreshing) return;
-  adminRegsRefreshing = true;
-  try {
-    const [regsRes, eventPlayersRes] = await Promise.all([
-      supabaseClient.from('nvg_tournament_registrations')
-        .select('id,tournament_id,status,platform_id,payment_status,payment_reference,paid_at,created_at,user_id,team_id,nvg_tournament_teams(name,tag,logo_url),nvg_users(name,first_name,last_name,birth_date)')
-        .order('created_at', { ascending: false })
-        .limit(500),
-      supabaseClient.from('nvg_tournament_players')
-        .select('tournament_id,user_id,platform_id,joined_at,payment_status,payment_reference,paid_at,nvg_users(name,first_name,last_name,email)')
-        .order('joined_at', { ascending: false })
-        .limit(2000)
-    ]);
-    if (!viewingTournamentId || panel.classList.contains('hidden')) return;
-    if (!regsRes.error) adminRegs = regsRes.data || [];
-    if (!eventPlayersRes.error) adminEventPlayers = eventPlayersRes.data || [];
-    const list = $('adminRegsList');
-    const top = list ? list.scrollTop : 0;
-    showAdminRegs(viewingTournamentId);
-    if ($('adminRegsList')) $('adminRegsList').scrollTop = top;
-  } finally {
-    adminRegsRefreshing = false;
-  }
-}
-
 function closeAdminRegs() {
   viewingTournamentId = null;
-  stopAdminRegsRefresh();
+  stopAdminLiveRefresh();
   $('adminRegs')?.classList.add('hidden');
 }
 
@@ -6349,7 +6338,7 @@ function showAdminRegs(tournamentId) {
     ? sortTeamsForDisplay(regs, (r) => r.status, (r) => r.nvg_tournament_teams?.name || r.nvg_users?.name || '').map((r) => adminRegistrationRow(r)).join('')
     : '<p class="text-xs text-gray-500">Aucune inscription pour ce tournoi.</p>';
   panel.classList.remove('hidden');
-  startAdminRegsRefresh();
+  startAdminLiveRefresh();
 }
 
 // Âge d'un joueur (affiché à la place de la date de naissance). Orange sous 18 ans.
