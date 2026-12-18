@@ -105,8 +105,7 @@ function formatDate(value) {
 function friendlyAuthError(message) {
   const m = String(message || '');
   if (m.includes('Invalid login credentials')) return 'E-mail ou mot de passe incorrect.';
-  if (m.includes('Email not confirmed')) return 'Confirme d’abord ton adresse avec le code reçu par e-mail.';
-  if (m.includes('Token has expired') || m.includes('otp_expired')) return 'Code incorrect ou expiré. Renvoie le mail.';
+  if (m.includes('Email not confirmed')) return 'Ouvre d’abord le lien reçu par e-mail pour activer le compte.';
   if (m.includes('User already registered')) return 'Un compte existe déjà avec cette adresse.';
   if (m.includes('Password should be at least')) return 'Le mot de passe est trop court.';
   if (m.toLowerCase().includes('rate limit') || m.includes('Too many requests')) return 'Trop de tentatives. Réessaie dans quelques minutes.';
@@ -7498,11 +7497,9 @@ function showEmailCodePanel(email, purpose = 'signup') {
   $('signupError').classList.add('hidden');
   $('signupInfo').classList.add('hidden');
   $('emailCodePanel').classList.remove('hidden');
-  $('emailCodeOpen')?.classList.add('hidden');
-  $('emailCode').dataset.email = email;
-  $('emailCode').value = '';
+  $('emailCodePanel').dataset.email = email;
   $('loginEmail').value = email;
-  $('emailCodeHint').textContent = `Un code a été envoyé à ${email}. Saisis-le pour valider le compte. Ce même code servira plus tard à confirmer une connexion.`;
+  $('emailCodeHint').textContent = `Un mail a été envoyé à ${email}. Ouvre le lien « Confirm email address » pour activer le compte, puis reviens te connecter.`;
   emailCodeStatus('');
 }
 
@@ -7510,7 +7507,6 @@ function closeEmailCodePanel() {
   if (emailCodeTimer) clearInterval(emailCodeTimer);
   emailCodeTimer = null;
   $('emailCodePanel').classList.add('hidden');
-  $('emailCodeOpen')?.classList.remove('hidden');
   $('authTabs')?.classList.remove('hidden');
   const btn = $('emailCodeResend');
   if (btn) {
@@ -7546,18 +7542,6 @@ function startEmailCodeCooldown(seconds = 10) {
   emailCodeTimer = setInterval(tick, 1000);
 }
 
-function openEmailCodeFromLogin() {
-  const fromSignup = $('loginForm')?.classList.contains('hidden');
-  const email = (fromSignup ? $('signupEmail') : $('loginEmail'))?.value.trim() || '';
-  if (!email) {
-    $('loginError').textContent = 'Indique d’abord l’adresse e-mail du compte.';
-    $('loginError').classList.remove('hidden');
-    return;
-  }
-  showEmailCodePanel(email);
-  startEmailCodeCooldown(0);
-}
-
 async function enterAccount(user) {
   currentUser = user;
   await showProfile();
@@ -7568,7 +7552,7 @@ async function enterAccount(user) {
 }
 
 async function resendActivationEmail() {
-  const email = $('emailCode')?.dataset.email || $('loginEmail')?.value.trim() || '';
+  const email = $('emailCodePanel')?.dataset.email || $('loginEmail')?.value.trim() || '';
   if (!email) {
     emailCodeStatus('Indique l’adresse e-mail du compte.', true);
     return;
@@ -7584,34 +7568,9 @@ async function resendActivationEmail() {
     });
     if (error) throw error;
     showEmailCodePanel(email, emailCodePurpose);
-    emailCodeStatus('Nouveau code envoyé. Regarde ta boîte e-mail.', false);
+    emailCodeStatus('Nouveau lien envoyé. Ouvre le mail pour activer le compte.', false);
   } catch (err) {
     emailCodeStatus(friendlyAuthError(err?.message), true);
-  }
-}
-
-async function submitEmailCode() {
-  const email = $('emailCode')?.dataset.email || '';
-  const token = ($('emailCode')?.value || '').replace(/\s/g, '');
-  if (!email) {
-    emailCodeStatus('Adresse e-mail manquante.', true);
-    return;
-  }
-  if (!/^\d{6,8}$/.test(token)) {
-    emailCodeStatus('Le code est composé de 6 chiffres.', true);
-    return;
-  }
-  try {
-    const { data, error } = await supabaseClient.auth.verifyOtp({
-      email,
-      token,
-      type: emailCodePurpose === 'signup' ? 'signup' : 'email'
-    });
-    if (error) throw error;
-    await enterAccount(data.user || data.session?.user);
-    notify('Compte validé. Bienvenue !');
-  } catch (err) {
-    emailCodeStatus(friendlyAuthError(err?.message) || 'Code refusé.', true);
   }
 }
 
