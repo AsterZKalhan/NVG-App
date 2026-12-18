@@ -930,7 +930,7 @@ function hasPrizes(t) {
 
 function cardPrizes(t) {
   const rows = [
-    { label: '1er', value: t.prize_first || t.prize, tone: 'text-amber-300' },
+    { label: '1er', value: t.prize_first, tone: 'text-amber-300' },
     { label: '2e', value: t.prize_second, tone: 'text-slate-200' },
     { label: '3e', value: t.prize_third, tone: 'text-orange-300' }
   ].filter((row) => row.value);
@@ -946,7 +946,7 @@ function trophyIcon(cls = 'h-4 w-4') {
 
 function prizeRows(t) {
   const rows = [
-    { place: '1re place', value: t.prize_first || t.prize, tone: 'text-amber-300 border-amber-500/40 bg-amber-500/10' },
+    { place: '1re place', value: t.prize_first, tone: 'text-amber-300 border-amber-500/40 bg-amber-500/10' },
     { place: '2e place', value: t.prize_second, tone: 'text-slate-200 border-white/25 bg-white/5' },
     { place: '3e place', value: t.prize_third, tone: 'text-orange-300 border-orange-500/30 bg-orange-500/10' }
   ];
@@ -955,7 +955,7 @@ function prizeRows(t) {
       <span class="shrink-0">${trophyIcon('h-5 w-5')}</span>
       <div class="min-w-0">
         <p class="text-[9px] font-black uppercase tracking-wider opacity-80">${r.place}</p>
-        <p class="text-xs font-bold ${r.value ? 'text-white' : 'text-gray-500'}">${escapeHtml(r.value || 'À confirmer')}</p>
+        <p class="text-xs font-bold ${r.value ? 'text-white' : 'text-gray-500'}">${escapeHtml(r.value || 'À déterminer')}</p>
       </div>
     </div>`).join('');
 }
@@ -2891,7 +2891,7 @@ function ficheRankingBlock(t) {
   const { first, second, third } = isStandard(t) && matches.length ? podiumWinners(matches) : {};
   const places = [
     { medal: '🥈', label: '2e', id: second, prize: t.prize_second, offset: 'sm:mt-6' },
-    { medal: '🥇', label: '1er', id: first, prize: t.prize_first || t.prize, offset: '' },
+    { medal: '🥇', label: '1er', id: first, prize: t.prize_first, offset: '' },
     { medal: '🥉', label: '3e', id: third, prize: t.prize_third, offset: 'sm:mt-10' }
   ];
   return `<div class="space-y-3">
@@ -2901,7 +2901,7 @@ function ficheRankingBlock(t) {
         <span class="text-2xl">${p.medal}</span>
         <p class="text-[10px] font-black uppercase tracking-wider text-amber-300">${p.label}</p>
         <p class="w-full truncate text-sm font-black ${p.id ? 'text-white' : 'text-gray-500'}">${p.id ? escapeHtml(teamLabelById(p.id)) : 'À déterminer'}</p>
-        <p class="text-[11px] text-gray-400">${p.prize ? `Lot : ${escapeHtml(p.prize)}` : 'Lot à confirmer'}</p>
+        <p class="text-[11px] text-gray-400">${p.prize ? `Lot : ${escapeHtml(p.prize)}` : 'À déterminer'}</p>
       </div>`).join('')}
     </div>
   </div>`;
@@ -6482,7 +6482,7 @@ async function editTournament(id) {
   }
   $('editMax').value = t.max_participants || '';
   $('editFee').value = Number(t.entry_fee_cents) > 0 ? (Number(t.entry_fee_cents) / 100).toFixed(2) : '';
-  $('editPrizeFirst').value = t.prize_first || t.prize || '';
+  $('editPrizeFirst').value = t.prize_first || '';
   $('editPrizeSecond').value = t.prize_second || '';
   $('editPrizeThird').value = t.prize_third || '';
   $('editStart').value = toLocalInput(t.starts_at);
@@ -6769,6 +6769,7 @@ async function saveTournament() {
     status,
     max_participants: maxParticipants,
     entry_fee_cents: eurosToCents($('editFee').value),
+    prize: null,
     prize_first: $('editPrizeFirst').value.trim() || null,
     prize_second: $('editPrizeSecond').value.trim() || null,
     prize_third: $('editPrizeThird').value.trim() || null,
