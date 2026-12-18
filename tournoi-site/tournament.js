@@ -105,7 +105,7 @@ function formatDate(value) {
 function friendlyAuthError(message) {
   const m = String(message || '');
   if (m.includes('Invalid login credentials')) return 'E-mail ou mot de passe incorrect.';
-  if (m.includes('Email not confirmed')) return 'Confirme d’abord ton adresse e-mail (vérifie ta boîte de réception).';
+  if (m.includes('Email not confirmed')) return 'Confirme d’abord ton adresse e-mail. Tu peux renvoyer le mail d’activation ci-dessous.';
   if (m.includes('User already registered')) return 'Un compte existe déjà avec cette adresse.';
   if (m.includes('Password should be at least')) return 'Le mot de passe est trop court.';
   if (m.toLowerCase().includes('rate limit') || m.includes('Too many requests')) return 'Trop de tentatives. Réessaie dans quelques minutes.';
@@ -7470,6 +7470,43 @@ async function changePassword() {
   }
 }
 
+async function resendActivationEmail() {
+  const fromSignup = $('loginForm')?.classList.contains('hidden');
+  const email = (fromSignup ? $('signupEmail') : $('loginEmail'))?.value.trim() || '';
+  const errorEl = $('loginError');
+  const infoEl = $('signupInfo');
+  errorEl.classList.add('hidden');
+  infoEl.classList.add('hidden');
+  if (!email) {
+    errorEl.textContent = 'Indique l’adresse e-mail du compte.';
+    errorEl.classList.remove('hidden');
+    return;
+  }
+  const btn = $('resendConfirm');
+  btn.disabled = true;
+  btn.textContent = 'Envoi…';
+  try {
+    const { error } = await supabaseClient.auth.resend({
+      type: 'signup',
+      email,
+      options: { emailRedirectTo: `${TOURNAMENT_SITE_URL}/?tab=account&confirmed=1` }
+    });
+    if (error) throw error;
+    if (fromSignup) {
+      $('loginEmail').value = email;
+      showAuthForm('login');
+    }
+    infoEl.textContent = 'Mail d’activation renvoyé. Ouvre le lien : il ramène sur Virtual Lan, puis connecte-toi.';
+    infoEl.classList.remove('hidden');
+  } catch (err) {
+    errorEl.textContent = friendlyAuthError(err?.message);
+    errorEl.classList.remove('hidden');
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Renvoyer le mail d’activation';
+  }
+}
+
 $('loginForm').addEventListener('submit', async (event) => {
   event.preventDefault();
   const errorEl = $('loginError');
@@ -7551,15 +7588,23 @@ $('signupForm').addEventListener('submit', async (event) => {
       goAccount('info');
       notify('Bienvenue ! Ton compte est créé.');
     } else {
+      $('loginEmail').value = email;
       $('signupForm').reset();
       showAuthForm('login');
-      infoEl.textContent = 'Compte créé. Vérifie ta boîte e-mail : clique sur le lien de confirmation, puis connecte-toi.';
+      infoEl.textContent = 'Compte créé. Vérifie ta boîte e-mail et ouvre le lien, puis connecte-toi. Le mail peut être renvoyé avec le bouton ci-dessous.';
       infoEl.classList.remove('hidden');
     }
   } catch (err) {
     const raw = String(err?.message || '');
     const friendly = friendlyAuthError(raw);
-    fail(friendly === raw ? 'Création impossible : ' + raw : friendly);
+    if (raw.includes('User already registered')) {
+      $('loginEmail').value = email;
+      showAuthForm('login');
+      infoEl.textContent = 'Un compte existe déjà avec cette adresse. S’il n’est pas encore activé, renvoie le mail avec le bouton ci-dessous.';
+      infoEl.classList.remove('hidden');
+    } else {
+      fail(friendly === raw ? 'Création impossible : ' + raw : friendly);
+    }
   } finally {
     btn.disabled = false;
     btn.textContent = 'Créer mon compte';
