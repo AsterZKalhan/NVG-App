@@ -214,7 +214,7 @@
             <h1 class="text-lg font-black text-white">Compte Tournoi des 9 Mondes</h1>
             <p class="text-xs text-gray-400 mt-1">Connecte-toi ou crée ton compte pour t'inscrire aux tournois.</p>
           </div>
-          <div class="grid grid-cols-2 gap-1 p-1 bg-[#07090e] border border-[#1f293d] rounded-xl">
+          <div id="authTabs" class="grid grid-cols-2 gap-1 p-1 bg-[#07090e] border border-[#1f293d] rounded-xl">
             <button id="authTabLogin" type="button" onclick="showAuthForm('login')" class="px-3 py-2 rounded-lg bg-red-600 text-white text-xs font-black transition">Connexion</button>
             <button id="authTabSignup" type="button" onclick="showAuthForm('signup')" class="px-3 py-2 rounded-lg text-gray-400 hover:text-white text-xs font-black transition">Créer un compte</button>
           </div>
@@ -242,8 +242,16 @@
           </form>
           <p id="signupError" class="text-xs text-red-400 hidden"></p>
           <p id="signupInfo" class="text-xs text-emerald-400 hidden"></p>
-          <button id="resendConfirm" type="button" onclick="resendActivationEmail()" class="w-full px-4 py-2.5 bg-white/5 hover:bg-white/10 border border-[#1f293d] text-gray-200 font-bold text-xs rounded-xl transition">Renvoyer le mail d’activation</button>
-          <p class="text-[10px] text-gray-500">Le compte est déjà créé mais le lien n’a pas été ouvert ? Indique l’adresse, puis renvoie le mail. Il ramène sur ce site.</p>
+          <button id="emailCodeOpen" type="button" onclick="openEmailCodeFromLogin()" class="w-full px-4 py-2.5 bg-white/5 hover:bg-white/10 border border-[#1f293d] text-gray-200 font-bold text-xs rounded-xl transition">J’ai reçu un code</button>
+          <div id="emailCodePanel" class="hidden space-y-3">
+            <h2 class="text-sm font-black text-white">Confirme ton adresse</h2>
+            <p id="emailCodeHint" class="text-xs text-gray-400"></p>
+            <input id="emailCode" inputmode="numeric" autocomplete="one-time-code" maxlength="8" placeholder="Code reçu par e-mail" class="w-full bg-[#07090e] border border-[#1f293d] rounded-xl px-4 py-3 text-center text-lg tracking-[0.3em] text-white focus:border-red-600 focus:outline-none">
+            <button type="button" onclick="submitEmailCode()" class="w-full px-4 py-3 bg-red-600 hover:bg-red-500 text-white font-black text-sm rounded-xl transition">Valider le compte</button>
+            <button id="emailCodeResend" type="button" onclick="resendActivationEmail()" class="w-full px-4 py-2.5 bg-white/5 hover:bg-white/10 border border-[#1f293d] text-gray-200 font-bold text-xs rounded-xl transition disabled:opacity-40">Renvoyer le mail</button>
+            <p id="emailCodeStatus" class="text-xs hidden"></p>
+            <button type="button" onclick="closeEmailCodePanel()" class="w-full text-[11px] font-bold text-gray-500 hover:text-white">Retour à la connexion</button>
+          </div>
         </div>
       </div>
 

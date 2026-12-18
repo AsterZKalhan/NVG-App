@@ -105,7 +105,8 @@ function formatDate(value) {
 function friendlyAuthError(message) {
   const m = String(message || '');
   if (m.includes('Invalid login credentials')) return 'E-mail ou mot de passe incorrect.';
-  if (m.includes('Email not confirmed')) return 'Confirme d’abord ton adresse e-mail. Tu peux renvoyer le mail d’activation ci-dessous.';
+  if (m.includes('Email not confirmed')) return 'Confirme d’abord ton adresse avec le code reçu par e-mail.';
+  if (m.includes('Token has expired') || m.includes('otp_expired')) return 'Code incorrect ou expiré. Renvoie le mail.';
   if (m.includes('User already registered')) return 'Un compte existe déjà avec cette adresse.';
   if (m.includes('Password should be at least')) return 'Le mot de passe est trop court.';
   if (m.toLowerCase().includes('rate limit') || m.includes('Too many requests')) return 'Trop de tentatives. Réessaie dans quelques minutes.';
@@ -7470,40 +7471,144 @@ async function changePassword() {
   }
 }
 
-async function resendActivationEmail() {
-  const fromSignup = $('loginForm')?.classList.contains('hidden');
-  const email = (fromSignup ? $('signupEmail') : $('loginEmail'))?.value.trim() || '';
-  const errorEl = $('loginError');
-  const infoEl = $('signupInfo');
-  errorEl.classList.add('hidden');
-  infoEl.classList.add('hidden');
-  if (!email) {
-    errorEl.textContent = 'Indique l’adresse e-mail du compte.';
-    errorEl.classList.remove('hidden');
+let emailCodeTimer = null;
+let emailCodePurpose = 'signup';
+
+function confirmEmailRedirect() {
+  return `${TOURNAMENT_SITE_URL}/?tab=account&confirmed=1`;
+}
+
+function emailCodeStatus(message, isError) {
+  const el = $('emailCodeStatus');
+  el.textContent = message || '';
+  el.classList.toggle('hidden', !message);
+  el.classList.toggle('text-red-400', !!isError);
+  el.classList.toggle('text-emerald-400', !!message && !isError);
+}
+
+function showEmailCodePanel(email, purpose = 'signup') {
+  emailCodePurpose = purpose;
+  $('authTabs')?.classList.add('hidden');
+  $('loginForm').classList.add('hidden');
+  $('signupForm').classList.add('hidden');
+  $('loginError').classList.add('hidden');
+  $('signupError').classList.add('hidden');
+  $('signupInfo').classList.add('hidden');
+  $('emailCodePanel').classList.remove('hidden');
+  $('emailCodeOpen')?.classList.add('hidden');
+  $('emailCode').dataset.email = email;
+  $('emailCode').value = '';
+  $('loginEmail').value = email;
+  $('emailCodeHint').textContent = `Un code a été envoyé à ${email}. Saisis-le pour valider le compte. Ce même code servira plus tard à confirmer une connexion.`;
+  emailCodeStatus('');
+}
+
+function closeEmailCodePanel() {
+  if (emailCodeTimer) clearInterval(emailCodeTimer);
+  emailCodeTimer = null;
+  $('emailCodePanel').classList.add('hidden');
+  $('emailCodeOpen')?.classList.remove('hidden');
+  $('authTabs')?.classList.remove('hidden');
+  const btn = $('emailCodeResend');
+  if (btn) {
+    btn.disabled = false;
+    btn.textContent = 'Renvoyer le mail';
+  }
+  showAuthForm('login');
+}
+
+function startEmailCodeCooldown(seconds = 10) {
+  const btn = $('emailCodeResend');
+  if (!btn) return;
+  if (emailCodeTimer) clearInterval(emailCodeTimer);
+  if (seconds <= 0) {
+    btn.disabled = false;
+    btn.textContent = 'Renvoyer le mail';
     return;
   }
-  const btn = $('resendConfirm');
-  btn.disabled = true;
-  btn.textContent = 'Envoi…';
+  let left = seconds;
+  const tick = () => {
+    if (left > 0) {
+      btn.disabled = true;
+      btn.textContent = `Renvoyer le mail (${left})`;
+      left -= 1;
+      return;
+    }
+    btn.disabled = false;
+    btn.textContent = 'Renvoyer le mail';
+    clearInterval(emailCodeTimer);
+    emailCodeTimer = null;
+  };
+  tick();
+  emailCodeTimer = setInterval(tick, 1000);
+}
+
+function openEmailCodeFromLogin() {
+  const fromSignup = $('loginForm')?.classList.contains('hidden');
+  const email = (fromSignup ? $('signupEmail') : $('loginEmail'))?.value.trim() || '';
+  if (!email) {
+    $('loginError').textContent = 'Indique d’abord l’adresse e-mail du compte.';
+    $('loginError').classList.remove('hidden');
+    return;
+  }
+  showEmailCodePanel(email);
+  startEmailCodeCooldown(0);
+}
+
+async function enterAccount(user) {
+  currentUser = user;
+  await showProfile();
+  await checkAdmin();
+  await loadMember();
+  showAccountUi();
+  if (!applyPendingJoin()) goAccount('info');
+}
+
+async function resendActivationEmail() {
+  const email = $('emailCode')?.dataset.email || $('loginEmail')?.value.trim() || '';
+  if (!email) {
+    emailCodeStatus('Indique l’adresse e-mail du compte.', true);
+    return;
+  }
+  const btn = $('emailCodeResend');
+  if (btn?.disabled) return;
+  startEmailCodeCooldown(10);
   try {
     const { error } = await supabaseClient.auth.resend({
       type: 'signup',
       email,
-      options: { emailRedirectTo: `${TOURNAMENT_SITE_URL}/?tab=account&confirmed=1` }
+      options: { emailRedirectTo: confirmEmailRedirect() }
     });
     if (error) throw error;
-    if (fromSignup) {
-      $('loginEmail').value = email;
-      showAuthForm('login');
-    }
-    infoEl.textContent = 'Mail d’activation renvoyé. Ouvre le lien : il ramène sur Virtual Lan, puis connecte-toi.';
-    infoEl.classList.remove('hidden');
+    showEmailCodePanel(email, emailCodePurpose);
+    emailCodeStatus('Nouveau code envoyé. Regarde ta boîte e-mail.', false);
   } catch (err) {
-    errorEl.textContent = friendlyAuthError(err?.message);
-    errorEl.classList.remove('hidden');
-  } finally {
-    btn.disabled = false;
-    btn.textContent = 'Renvoyer le mail d’activation';
+    emailCodeStatus(friendlyAuthError(err?.message), true);
+  }
+}
+
+async function submitEmailCode() {
+  const email = $('emailCode')?.dataset.email || '';
+  const token = ($('emailCode')?.value || '').replace(/\s/g, '');
+  if (!email) {
+    emailCodeStatus('Adresse e-mail manquante.', true);
+    return;
+  }
+  if (!/^\d{6,8}$/.test(token)) {
+    emailCodeStatus('Le code est composé de 6 chiffres.', true);
+    return;
+  }
+  try {
+    const { data, error } = await supabaseClient.auth.verifyOtp({
+      email,
+      token,
+      type: emailCodePurpose === 'signup' ? 'signup' : 'email'
+    });
+    if (error) throw error;
+    await enterAccount(data.user || data.session?.user);
+    notify('Compte validé. Bienvenue !');
+  } catch (err) {
+    emailCodeStatus(friendlyAuthError(err?.message) || 'Code refusé.', true);
   }
 }
 
@@ -7516,16 +7621,16 @@ $('loginForm').addEventListener('submit', async (event) => {
     password: $('loginPassword').value
   });
   if (error) {
+    if (String(error.message || '').includes('Email not confirmed')) {
+      showEmailCodePanel($('loginEmail').value.trim());
+      resendActivationEmail();
+      return;
+    }
     errorEl.textContent = 'Connexion impossible : ' + friendlyAuthError(error.message);
     errorEl.classList.remove('hidden');
     return;
   }
-  currentUser = data.user;
-  await showProfile();
-  await checkAdmin();
-  await loadMember();
-  showAccountUi();
-  if (!applyPendingJoin()) goAccount('info');
+  await enterAccount(data.user);
 });
 
 document.querySelectorAll('.tab-btn').forEach((btn) => btn.addEventListener('click', () => openTab(btn.dataset.tab)));
@@ -7574,34 +7679,25 @@ $('signupForm').addEventListener('submit', async (event) => {
       password,
       options: {
         data: { name, first_name: firstName, last_name: lastName, birth_date: birthDate, signup_site: 'tournament' },
-        emailRedirectTo: `${TOURNAMENT_SITE_URL}/?tab=account&confirmed=1`
+        emailRedirectTo: confirmEmailRedirect()
       }
     });
     if (error) throw error;
 
     if (data.session) {
-      currentUser = data.user;
-      await showProfile();
-      await checkAdmin();
-      await loadMember();
-      showAccountUi();
-      goAccount('info');
+      await enterAccount(data.user);
       notify('Bienvenue ! Ton compte est créé.');
     } else {
-      $('loginEmail').value = email;
       $('signupForm').reset();
-      showAuthForm('login');
-      infoEl.textContent = 'Compte créé. Vérifie ta boîte e-mail et ouvre le lien, puis connecte-toi. Le mail peut être renvoyé avec le bouton ci-dessous.';
-      infoEl.classList.remove('hidden');
+      showEmailCodePanel(email);
+      startEmailCodeCooldown(10);
     }
   } catch (err) {
     const raw = String(err?.message || '');
     const friendly = friendlyAuthError(raw);
     if (raw.includes('User already registered')) {
-      $('loginEmail').value = email;
-      showAuthForm('login');
-      infoEl.textContent = 'Un compte existe déjà avec cette adresse. S’il n’est pas encore activé, renvoie le mail avec le bouton ci-dessous.';
-      infoEl.classList.remove('hidden');
+      showEmailCodePanel(email);
+      resendActivationEmail();
     } else {
       fail(friendly === raw ? 'Création impossible : ' + raw : friendly);
     }
