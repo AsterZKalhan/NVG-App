@@ -7626,7 +7626,6 @@ $('loginForm').addEventListener('submit', async (event) => {
   if (error) {
     if (String(error.message || '').includes('Email not confirmed')) {
       showEmailCodePanel($('loginEmail').value.trim());
-      resendActivationEmail();
       return;
     }
     errorEl.textContent = 'Connexion impossible : ' + friendlyAuthError(error.message);
@@ -7693,14 +7692,12 @@ $('signupForm').addEventListener('submit', async (event) => {
     } else {
       $('signupForm').reset();
       showEmailCodePanel(email);
-      startEmailCodeCooldown(10);
     }
   } catch (err) {
     const raw = String(err?.message || '');
     const friendly = friendlyAuthError(raw);
     if (raw.includes('User already registered')) {
       showEmailCodePanel(email);
-      resendActivationEmail();
     } else {
       fail(friendly === raw ? 'Création impossible : ' + raw : friendly);
     }
