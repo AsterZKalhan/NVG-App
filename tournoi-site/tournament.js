@@ -1,10 +1,10 @@
 // Tournoi des 9 Mondes — espace public et membre.
-// Comptes NVG (Supabase), inscriptions solo ou en équipe.
+// Comptes Virtual Lan (Supabase), inscriptions solo ou en équipe.
 // Les créations d'équipe, jointures par code et inscriptions passent par des
 // fonctions SECURITY DEFINER : le navigateur ne décide jamais des règles.
 
-const SUPABASE_URL = 'https://fxewefwwpowhnacrxfdp.supabase.co';
-const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZ4ZXdlZnd3cG93aG5hY3J4ZmRwIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTMxOTQ5NTksImV4cCI6MjEwODc3MDk1OX0.nDlHFbpzBipH3Po61OkzNdAfPnCRaCNOwa1aN6ap8qk';
+const SUPABASE_URL = 'https://ssnclwfkrvohqfmfyxbt.supabase.co';
+const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InNzbmNsd2ZrcnZvaHFmbWZ5eGJ0Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTc1NDcyNjIsImV4cCI6MjExMzEyMzI2Mn0.z0yFV2x_4d9u_nQo9IrWpjOJmfxqPc32vrIBdWuffy4';
 const TOURNAMENT_SITE_URL = 'https://virtual-lan.fr';
 
 const supabaseClient = window.NVG_SHARED_AUTH_STORAGE
