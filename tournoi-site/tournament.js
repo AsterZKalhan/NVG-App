@@ -5851,6 +5851,7 @@ async function selectAdminTab(name, options = {}) {
   } else if (adminTab === 'games') {
     renderTournamentGamesView();
   }
+  if (adminTab !== 'regs') stopAdminRegsRefresh();
   renderAdminTabs();
   applyAdminView();
 }
@@ -6230,8 +6231,53 @@ async function adminDeleteTeam(teamId) {
   await loadAdmin();
 }
 
+let adminRegsTimer = null;
+let adminRegsRefreshing = false;
+
+function stopAdminRegsRefresh() {
+  if (adminRegsTimer) clearInterval(adminRegsTimer);
+  adminRegsTimer = null;
+}
+
+function startAdminRegsRefresh() {
+  if (adminRegsTimer) return;
+  adminRegsTimer = setInterval(() => { refreshAdminRegsLive(); }, 5000);
+}
+
+async function refreshAdminRegsLive() {
+  const panel = $('adminRegs');
+  if (!isAdmin || adminTab !== 'regs' || !viewingTournamentId || !panel || panel.classList.contains('hidden')) {
+    stopAdminRegsRefresh();
+    return;
+  }
+  if (adminRegsRefreshing) return;
+  adminRegsRefreshing = true;
+  try {
+    const [regsRes, eventPlayersRes] = await Promise.all([
+      supabaseClient.from('nvg_tournament_registrations')
+        .select('id,tournament_id,status,platform_id,payment_status,payment_reference,paid_at,created_at,user_id,team_id,nvg_tournament_teams(name,tag,logo_url),nvg_users(name,first_name,last_name,birth_date)')
+        .order('created_at', { ascending: false })
+        .limit(500),
+      supabaseClient.from('nvg_tournament_players')
+        .select('tournament_id,user_id,platform_id,joined_at,payment_status,payment_reference,paid_at,nvg_users(name,first_name,last_name,email)')
+        .order('joined_at', { ascending: false })
+        .limit(2000)
+    ]);
+    if (!viewingTournamentId || panel.classList.contains('hidden')) return;
+    if (!regsRes.error) adminRegs = regsRes.data || [];
+    if (!eventPlayersRes.error) adminEventPlayers = eventPlayersRes.data || [];
+    const list = $('adminRegsList');
+    const top = list ? list.scrollTop : 0;
+    showAdminRegs(viewingTournamentId);
+    if ($('adminRegsList')) $('adminRegsList').scrollTop = top;
+  } finally {
+    adminRegsRefreshing = false;
+  }
+}
+
 function closeAdminRegs() {
   viewingTournamentId = null;
+  stopAdminRegsRefresh();
   $('adminRegs')?.classList.add('hidden');
 }
 
@@ -6253,7 +6299,7 @@ function showAdminRegs(tournamentId) {
     ? sortTeamsForDisplay(regs, (r) => r.status, (r) => r.nvg_tournament_teams?.name || r.nvg_users?.name || '').map((r) => adminRegistrationRow(r)).join('')
     : '<p class="text-xs text-gray-500">Aucune inscription pour ce tournoi.</p>';
   panel.classList.remove('hidden');
-
+  startAdminRegsRefresh();
 }
 
 // Âge d'un joueur (affiché à la place de la date de naissance). Orange sous 18 ans.
