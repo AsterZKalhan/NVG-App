@@ -107,9 +107,16 @@ function friendlyAuthError(message) {
   if (m.includes('Invalid login credentials')) return 'E-mail ou mot de passe incorrect.';
   if (m.includes('Email not confirmed')) return 'Ouvre d’abord le lien reçu par e-mail pour activer le compte.';
   if (m.includes('User already registered')) return 'Un compte existe déjà avec cette adresse.';
-  if (m.includes('Password should be at least')) return 'Le mot de passe est trop court.';
+  if (m.includes('Password should be at least')) return 'Le mot de passe doit contenir au moins 8 caractères, une majuscule, une minuscule et un chiffre.';
   if (m.toLowerCase().includes('rate limit') || m.includes('Too many requests')) return 'Trop de tentatives. Réessaie dans quelques minutes.';
   return m;
+}
+
+function passwordRuleError(password) {
+  if (!password || password.length < 8 || !/[a-z]/.test(password) || !/[A-Z]/.test(password) || !/\d/.test(password)) {
+    return 'Le mot de passe doit contenir au moins 8 caractères, une majuscule, une minuscule et un chiffre.';
+  }
+  return '';
 }
 
 function slugify(value) {
@@ -7424,6 +7431,7 @@ async function showProfile() {
       $('memberSubtitle').textContent = 'Compte bénévole — application NVG uniquement, pas d’inscription au tournoi.';
     }
   } catch (_) { /* profil facultatif */ }
+  refreshMfaStatus();
 }
 
 function identityComplete() {
@@ -7460,7 +7468,8 @@ async function changePassword() {
   if (!currentUser) return;
   const password = $('newPassword').value;
   const confirm = $('newPasswordConfirm').value;
-  if (password.length < 8) { notify('Le mot de passe doit contenir au moins 8 caractères.', true); return; }
+  const rule = passwordRuleError(password);
+  if (rule) { notify(rule, true); return; }
   if (password !== confirm) { notify('Les deux mots de passe ne correspondent pas.', true); return; }
   try {
     const { error } = await supabaseClient.auth.updateUser({ password });
@@ -7542,12 +7551,179 @@ function startEmailCodeCooldown(seconds = 10) {
   emailCodeTimer = setInterval(tick, 1000);
 }
 
-async function enterAccount(user) {
+let mfaEnrollId = '';
+let mfaLoginFactorId = '';
+let mfaLoginChallengeId = '';
+
+function mfaMessage(error) {
+  return friendlyAuthError(error?.message || error) || 'Action impossible.';
+}
+
+async function refreshMfaStatus() {
+  if (!$('mfaLead')) return;
+  const { data, error } = await supabaseClient.auth.mfa.listFactors();
+  const verified = !error && (data?.totp || []).some((factor) => factor.status === 'verified');
+  $('mfaLead').textContent = verified
+    ? 'La vérification en deux étapes est activée. Un code sera demandé à la connexion.'
+    : 'Active un code à 6 chiffres avec une application d’authentification. Il sera demandé à la connexion.';
+  $('mfaStart')?.classList.toggle('hidden', verified);
+  $('mfaDisable')?.classList.toggle('hidden', !verified);
+  if (verified) {
+    $('mfaQr')?.classList.add('hidden');
+    $('mfaSecret')?.classList.add('hidden');
+    $('mfaCode')?.classList.add('hidden');
+    $('mfaConfirm')?.classList.add('hidden');
+  }
+}
+
+async function startMfaEnroll() {
+  $('mfaHint').textContent = '';
+  const { data, error } = await supabaseClient.auth.mfa.enroll({ factorType: 'totp', friendlyName: 'Virtual Lan' });
+  if (error) {
+    $('mfaHint').textContent = mfaMessage(error);
+    return;
+  }
+  mfaEnrollId = data.id;
+  const qr = data.totp?.qr_code || '';
+  if ($('mfaQr')) {
+    $('mfaQr').src = qr.startsWith('data:') ? qr : `data:image/svg+xml;utf-8,${encodeURIComponent(qr)}`;
+    $('mfaQr').classList.remove('hidden');
+  }
+  if ($('mfaSecret')) {
+    $('mfaSecret').textContent = data.totp?.secret || '';
+    $('mfaSecret').classList.remove('hidden');
+  }
+  $('mfaCode')?.classList.remove('hidden');
+  $('mfaConfirm')?.classList.remove('hidden');
+  $('mfaStart')?.classList.add('hidden');
+}
+
+async function confirmMfaEnroll() {
+  const code = ($('mfaCode')?.value || '').replace(/\s/g, '');
+  if (!/^\d{6}$/.test(code) || !mfaEnrollId) {
+    $('mfaHint').textContent = 'Saisis le code à 6 chiffres affiché par l’application.';
+    return;
+  }
+  const challenge = await supabaseClient.auth.mfa.challenge({ factorId: mfaEnrollId });
+  if (challenge.error) {
+    $('mfaHint').textContent = mfaMessage(challenge.error);
+    return;
+  }
+  const verified = await supabaseClient.auth.mfa.verify({
+    factorId: mfaEnrollId,
+    challengeId: challenge.data.id,
+    code
+  });
+  if (verified.error) {
+    $('mfaHint').textContent = mfaMessage(verified.error);
+    return;
+  }
+  $('mfaCode').value = '';
+  notify('Vérification en deux étapes activée.');
+  await refreshMfaStatus();
+}
+
+async function disableMfa() {
+  const { data, error } = await supabaseClient.auth.mfa.listFactors();
+  if (error) {
+    $('mfaHint').textContent = mfaMessage(error);
+    return;
+  }
+  const factors = (data?.totp || []).filter((factor) => factor.status === 'verified');
+  for (const factor of factors) {
+    const removed = await supabaseClient.auth.mfa.unenroll({ factorId: factor.id });
+    if (removed.error) {
+      $('mfaHint').textContent = mfaMessage(removed.error);
+      return;
+    }
+  }
+  notify('Vérification en deux étapes désactivée.');
+  await refreshMfaStatus();
+}
+
+async function openMfaLoginIfNeeded() {
+  const level = await supabaseClient.auth.mfa.getAuthenticatorAssuranceLevel();
+  if (level.error || !level.data || level.data.currentLevel === 'aal2' || level.data.nextLevel !== 'aal2') return false;
+  const factors = await supabaseClient.auth.mfa.listFactors();
+  const factor = (factors.data?.totp || []).find((item) => item.status === 'verified');
+  if (!factor) return false;
+  const challenge = await supabaseClient.auth.mfa.challenge({ factorId: factor.id });
+  if (challenge.error) {
+    $('loginError').textContent = mfaMessage(challenge.error);
+    $('loginError').classList.remove('hidden');
+    return true;
+  }
+  mfaLoginFactorId = factor.id;
+  mfaLoginChallengeId = challenge.data.id;
+  $('authTabs')?.classList.add('hidden');
+  $('loginForm')?.classList.add('hidden');
+  $('signupForm')?.classList.add('hidden');
+  $('emailCodePanel')?.classList.add('hidden');
+  $('mfaLoginPanel')?.classList.remove('hidden');
+  $('mfaLoginCode').value = '';
+  return true;
+}
+
+async function submitMfaLogin() {
+  const code = ($('mfaLoginCode')?.value || '').replace(/\s/g, '');
+  const status = $('mfaLoginStatus');
+  status.classList.add('hidden');
+  if (!/^\d{6}$/.test(code)) {
+    status.textContent = 'Saisis le code à 6 chiffres.';
+    status.classList.remove('hidden');
+    return;
+  }
+  const { data, error } = await supabaseClient.auth.mfa.verify({
+    factorId: mfaLoginFactorId,
+    challengeId: mfaLoginChallengeId,
+    code
+  });
+  if (error) {
+    status.textContent = mfaMessage(error);
+    status.classList.remove('hidden');
+    return;
+  }
+  $('mfaLoginPanel')?.classList.add('hidden');
+  await enterAccount(data?.user || currentUser, { skipMfa: true });
+}
+
+async function registerSecretKey() {
+  if (typeof supabaseClient.auth.registerPasskey !== 'function') {
+    notify('La connexion par clé n’est pas disponible. Active les clés dans Supabase, Authentication → Passkeys.', true);
+    return;
+  }
+  const { error } = await supabaseClient.auth.registerPasskey();
+  if (error) {
+    notify(mfaMessage(error), true);
+    return;
+  }
+  notify('Clé enregistrée sur cet appareil. Tu peux te connecter sans mot de passe.');
+}
+
+async function signInWithSecretKey() {
+  $('loginError').classList.add('hidden');
+  if (typeof supabaseClient.auth.signInWithPasskey !== 'function') {
+    $('loginError').textContent = 'La connexion par clé n’est pas disponible sur ce navigateur.';
+    $('loginError').classList.remove('hidden');
+    return;
+  }
+  const { data, error } = await supabaseClient.auth.signInWithPasskey();
+  if (error) {
+    $('loginError').textContent = mfaMessage(error);
+    $('loginError').classList.remove('hidden');
+    return;
+  }
+  await enterAccount(data?.user || data?.session?.user);
+}
+
+async function enterAccount(user, options = {}) {
   currentUser = user;
+  if (!options.skipMfa && await openMfaLoginIfNeeded()) return;
   await showProfile();
   await checkAdmin();
   await loadMember();
   showAccountUi();
+  await refreshMfaStatus();
   if (!applyPendingJoin()) goAccount('info');
 }
 
@@ -7627,7 +7803,8 @@ $('signupForm').addEventListener('submit', async (event) => {
   if (name.length < 2) { fail('Choisis un pseudo d’au moins 2 caractères.'); return; }
   if (!firstName || !lastName) { fail('Renseigne ton prénom et ton nom.'); return; }
   if (!birthDate) { fail('Renseigne ta date de naissance.'); return; }
-  if (password.length < 8) { fail('Le mot de passe doit contenir au moins 8 caractères.'); return; }
+  const rule = passwordRuleError(password);
+  if (rule) { fail(rule); return; }
   if (password !== confirm) { fail('Les deux mots de passe ne correspondent pas.'); return; }
 
   const btn = $('signupSubmit');
