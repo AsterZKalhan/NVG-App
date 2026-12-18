@@ -7289,6 +7289,8 @@ function showAccountUi() {
   $('accountChip').classList.toggle('flex', !!currentUser);
   $('loginSection').classList.toggle('hidden', !!currentUser);
   $('memberSection').classList.toggle('hidden', !currentUser);
+  const entryLabel = currentUser ? 'Mon espace' : 'Se connecter / Créer un compte';
+  document.querySelectorAll('.account-entry-btn').forEach((btn) => { btn.textContent = entryLabel; });
 }
 
 async function refreshAccount() {
