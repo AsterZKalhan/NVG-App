@@ -3463,12 +3463,8 @@ function standardRoundKeys(t) {
   const keys = [];
 
   if (format === 'groups_playoffs') {
-    const poolCount = Number(cfg.pool_count) || 2;
-    const poolSize = Number(cfg.pool_size) || 4;
-    const confirmed = t.id ? adminTeamsFor(t.id).length : 0;
-    const poolTeams = Math.max(2, confirmed || poolCount * poolSize);
-    const perPool = Math.max(2, Math.ceil(poolTeams / poolCount));
-    const poolRounds = perPool % 2 === 0 ? perPool - 1 : perPool;
+    const poolSize = Math.max(2, Number(cfg.pool_size) || 4);
+    const poolRounds = roundRobinRoundCount(poolSize);
     for (let r = 1; r <= poolRounds; r += 1) keys.push(`P${r}`);
     const treeRounds = Math.log2(standardTreeSize(t));
     if (cfg.tree === 'double') {
@@ -6736,6 +6732,7 @@ async function saveTournament() {
     await loadPublic();
     await loadMatchesOnly();
     renderAdminTournaments();
+    if (viewingMatchTournamentId === editedId) renderAdminMatchPanel();
     if (viewingTournamentId === editedId) showAdminRegs(editedId);
   } catch (err) {
     notify('Erreur : ' + err.message, true);
