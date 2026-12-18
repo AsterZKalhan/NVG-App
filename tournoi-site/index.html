@@ -222,6 +222,7 @@
             <input id="loginEmail" type="email" autocomplete="email" required placeholder="Adresse e-mail" class="w-full bg-[#07090e] border border-[#1f293d] rounded-xl px-4 py-3 text-sm text-white focus:border-red-600 focus:outline-none">
             <input id="loginPassword" type="password" autocomplete="current-password" required placeholder="Mot de passe" class="w-full bg-[#07090e] border border-[#1f293d] rounded-xl px-4 py-3 text-sm text-white focus:border-red-600 focus:outline-none">
             <button type="submit" class="w-full px-4 py-3 bg-red-600 hover:bg-red-500 text-white font-black text-sm rounded-xl transition">Se connecter</button>
+            <button id="emailCodeOpen" type="button" onclick="openEmailCodeFromLogin()" class="w-full px-4 py-2.5 bg-white/5 hover:bg-white/10 border border-[#1f293d] text-gray-200 font-bold text-xs rounded-xl transition">J’ai reçu un code</button>
           </form>
           <p id="loginError" class="text-xs text-red-400 hidden"></p>
           <form id="signupForm" class="hidden space-y-3">
@@ -242,7 +243,6 @@
           </form>
           <p id="signupError" class="text-xs text-red-400 hidden"></p>
           <p id="signupInfo" class="text-xs text-emerald-400 hidden"></p>
-          <button id="emailCodeOpen" type="button" onclick="openEmailCodeFromLogin()" class="w-full px-4 py-2.5 bg-white/5 hover:bg-white/10 border border-[#1f293d] text-gray-200 font-bold text-xs rounded-xl transition">J’ai reçu un code</button>
           <div id="emailCodePanel" class="hidden space-y-3">
             <h2 class="text-sm font-black text-white">Confirme ton adresse</h2>
             <p id="emailCodeHint" class="text-xs text-gray-400"></p>
