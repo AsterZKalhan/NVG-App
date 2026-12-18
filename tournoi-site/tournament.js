@@ -2897,12 +2897,18 @@ function ficheRankingBlock(t) {
   return `<div class="space-y-3">
     <h3 class="flex items-center gap-2 text-xs font-black uppercase tracking-wider text-white">${trophyIcon('h-4 w-4 text-amber-400')} Podium</h3>
     <div class="grid grid-cols-1 gap-3 sm:grid-cols-3 sm:items-end">
-      ${places.map((p) => `<div class="${p.offset} flex flex-col items-center gap-1 rounded-xl border p-4 text-center ${p.id ? 'border-amber-500/40 bg-amber-500/5' : 'border-[#1f293d] bg-[#07090e]'}">
+      ${places.map((p) => {
+        const prize = String(p.prize || '').trim();
+        const team = p.id ? teamLabelById(p.id) : '';
+        const headline = team || (prize ? `Lot : ${prize}` : 'À déterminer');
+        const detail = team ? (prize ? `Lot : ${prize}` : 'À déterminer') : '';
+        return `<div class="${p.offset} flex flex-col items-center gap-1 rounded-xl border p-4 text-center ${p.id ? 'border-amber-500/40 bg-amber-500/5' : 'border-[#1f293d] bg-[#07090e]'}">
         <span class="text-2xl">${p.medal}</span>
         <p class="text-[10px] font-black uppercase tracking-wider text-amber-300">${p.label}</p>
-        <p class="w-full truncate text-sm font-black ${p.id ? 'text-white' : 'text-gray-500'}">${p.id ? escapeHtml(teamLabelById(p.id)) : 'À déterminer'}</p>
-        <p class="text-[11px] text-gray-400">${p.prize ? `Lot : ${escapeHtml(p.prize)}` : 'À déterminer'}</p>
-      </div>`).join('')}
+        <p class="w-full truncate text-sm font-black ${team || prize ? 'text-white' : 'text-gray-500'}">${escapeHtml(headline)}</p>
+        ${detail ? `<p class="text-[11px] text-gray-400">${escapeHtml(detail)}</p>` : ''}
+      </div>`;
+      }).join('')}
     </div>
   </div>`;
 }
