@@ -5852,6 +5852,7 @@ async function selectAdminTab(name, options = {}) {
     renderTournamentGamesView();
   }
   if (adminTab !== 'regs') stopAdminRegsRefresh();
+  if (adminTab !== 'players') stopAdminPlayersRefresh();
   renderAdminTabs();
   applyAdminView();
 }
@@ -5947,8 +5948,56 @@ function showAdminTeams(tournamentId) {
   renderAdminTeams();
 }
 
+let adminPlayersTimer = null;
+let adminPlayersRefreshing = false;
+
+function stopAdminPlayersRefresh() {
+  if (adminPlayersTimer) clearInterval(adminPlayersTimer);
+  adminPlayersTimer = null;
+}
+
+function startAdminPlayersRefresh() {
+  if (adminPlayersTimer) return;
+  adminPlayersTimer = setInterval(() => { refreshAdminPlayersLive(); }, 5000);
+}
+
+function adminPlayersPaySignature(tournamentId) {
+  return adminEventPlayers
+    .filter((p) => p.tournament_id === tournamentId)
+    .map((p) => `${p.user_id}:${p.payment_status || ''}`)
+    .sort()
+    .join('|');
+}
+
+async function refreshAdminPlayersLive() {
+  const panel = $('adminTeamsPanel');
+  if (!isAdmin || adminTab !== 'players' || !viewingTeamsTournamentId || !panel || panel.classList.contains('hidden')) {
+    stopAdminPlayersRefresh();
+    return;
+  }
+  if (adminPlayersRefreshing) return;
+  adminPlayersRefreshing = true;
+  try {
+    const before = adminPlayersPaySignature(viewingTeamsTournamentId);
+    const { data, error } = await supabaseClient.from('nvg_tournament_players')
+      .select('tournament_id,user_id,platform_id,joined_at,payment_status,payment_reference,paid_at,nvg_users(name,first_name,last_name,email)')
+      .order('joined_at', { ascending: false })
+      .limit(2000);
+    if (error || adminTab !== 'players' || !viewingTeamsTournamentId || panel.classList.contains('hidden')) return;
+    adminEventPlayers = data || [];
+    if (adminPlayersPaySignature(viewingTeamsTournamentId) === before) return;
+    const top = panel.scrollTop;
+    renderAdminTeams();
+    applyAdminView();
+    panel.scrollTop = top;
+  } finally {
+    adminPlayersRefreshing = false;
+  }
+}
+
 function closeAdminTeams() {
   viewingTeamsTournamentId = null;
+  stopAdminPlayersRefresh();
   $('adminTeamsPanel')?.classList.add('hidden');
 }
 
@@ -6150,6 +6199,7 @@ function renderAdminTeams() {
     </section>`;
   filterAdminTeamsView();
   panel.classList.remove('hidden');
+  if (adminTab === 'players') startAdminPlayersRefresh();
 }
 
 // Filtre les joueurs et les équipes du panneau selon les champs de recherche.
