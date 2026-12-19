@@ -415,6 +415,24 @@ function setLineChecked(id, on) {
   else set.delete(id);
   localStorage.setItem(CHECK_KEY, JSON.stringify([...set]));
 }
+const PAY_KEY = 'nvg-resto-payments';
+function payments() {
+  try { return JSON.parse(localStorage.getItem(PAY_KEY) || '{}'); }
+  catch { return {}; }
+}
+function paymentOf(orderId) {
+  return payments()[orderId] || '';
+}
+function setPayment(orderId, mode) {
+  const all = payments();
+  all[orderId] = mode;
+  localStorage.setItem(PAY_KEY, JSON.stringify(all));
+}
+function paymentLabel(mode) {
+  if (mode === 'carte') return 'Carte';
+  if (mode === 'especes') return 'Espèces';
+  return '';
+}
 
 function linesHtml(lines) {
   return (lines || []).map((l) => `<li>${esc(l.qty)} × ${esc(l.name)}</li>`).join('');
@@ -472,6 +490,8 @@ async function refreshCounter() {
     const served = order.status === 'servie';
     const lines = order.nvg_resto_order_lines || [];
     const preparing = order.status === 'preparation';
+    const ready = order.status === 'prete';
+    const pay = paymentOf(order.id);
     const doneLines = checkedLines();
     const badge = served
       ? 'bg-emerald-100 text-emerald-800'
@@ -486,14 +506,20 @@ async function refreshCounter() {
         </div>
         <ul class="text-xs text-gray-700 leading-tight space-y-1">${lines.map((l) => {
           const on = !!(l.id && doneLines.has(l.id));
+          const strike = on && (preparing || ready);
           return `<li class="flex items-center gap-2 min-h-6">
             ${preparing && l.id ? `<input type="checkbox" data-check-line="${l.id}" ${on ? 'checked' : ''} class="w-6 h-6 shrink-0 accent-red-600">` : ''}
-            <span data-line-label class="${on ? 'line-through text-gray-400' : ''}">${esc(l.qty)} × ${esc(l.name)}</span>
+            <span data-line-label class="${strike ? 'line-through text-gray-400' : ''}">${esc(l.qty)} × ${esc(l.name)}</span>
           </li>`;
         }).join('')}</ul>
+        ${ready ? `<div class="flex gap-2">
+          <button type="button" data-pay="especes" data-pay-order="${order.id}" class="flex-1 min-h-9 rounded-lg font-black text-xs ${pay === 'especes' ? 'bg-gray-900 text-white' : 'bg-white border border-gray-300'}">Espèces</button>
+          <button type="button" data-pay="carte" data-pay-order="${order.id}" class="flex-1 min-h-9 rounded-lg font-black text-xs ${pay === 'carte' ? 'bg-gray-900 text-white' : 'bg-white border border-gray-300'}">Carte</button>
+        </div>` : ''}
         <div class="flex items-center gap-2">
           <p class="text-sm font-black">${euros(order.total_cents)}</p>
-          ${next ? `<button type="button" data-status="${order.id}" data-next="${next}" class="flex-1 min-h-9 rounded-lg bg-red-600 text-white font-black text-xs">${esc(STATUS[next])}</button>` : ''}
+          ${served && pay ? `<p class="text-[11px] font-black uppercase tracking-wide text-emerald-700">${esc(paymentLabel(pay))}</p>` : ''}
+          ${next ? `<button type="button" data-status="${order.id}" data-next="${next}" ${next === 'servie' && !pay ? 'disabled' : ''} class="flex-1 min-h-9 rounded-lg bg-red-600 text-white font-black text-xs disabled:opacity-40">${esc(STATUS[next])}</button>` : ''}
           <button type="button" data-drop="${order.id}" class="${next ? '' : 'flex-1 '}min-h-9 px-3 rounded-lg border border-red-200 text-red-600 font-black text-xs">Supprimer</button>
         </div>
       </article>`;
@@ -654,7 +680,13 @@ document.body.addEventListener('click', async (event) => {
     if (n < 1) cart.delete(id); else cart.set(id, n);
     paintCart();
   }
+  const payBtn = event.target.closest('[data-pay]');
+  if (payBtn && staff) {
+    setPayment(payBtn.dataset.payOrder, payBtn.dataset.pay);
+    await refreshCounter();
+  }
   if (status && staff) {
+    if (status.dataset.next === 'servie' && !paymentOf(status.dataset.status)) return;
     const { error } = await db.rpc('nvg_resto_set_status', {
       p_order_id: status.dataset.status,
       p_status: status.dataset.next
