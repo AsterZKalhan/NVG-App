@@ -26,6 +26,48 @@ let view = 'order';
 let posCat = 'all';
 let posMode = 'caisse';
 let queueOrders = [];
+const photoVersion = {};
+
+function itemImage(item) {
+  if (!item?.image_path) return '';
+  const v = photoVersion[item.id] ? '?v=' + photoVersion[item.id] : '';
+  return SUPABASE_URL + '/storage/v1/object/public/resto-img/' + encodeURIComponent(item.image_path) + v;
+}
+
+function fitImage(file) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    const url = URL.createObjectURL(file);
+    img.onload = () => {
+      const max = 800;
+      const scale = Math.min(1, max / Math.max(img.width, img.height));
+      const w = Math.max(1, Math.round(img.width * scale));
+      const h = Math.max(1, Math.round(img.height * scale));
+      const canvas = document.createElement('canvas');
+      canvas.width = w;
+      canvas.height = h;
+      canvas.getContext('2d').drawImage(img, 0, 0, w, h);
+      URL.revokeObjectURL(url);
+      canvas.toBlob((blob) => blob ? resolve(blob) : reject(new Error('photo')), 'image/jpeg', 0.82);
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('photo')); };
+    img.src = url;
+  });
+}
+
+async function saveItemPhoto(id, file) {
+  const blob = await fitImage(file);
+  const path = id + '.jpg';
+  const { error } = await db.storage.from('resto-img').upload(path, blob, {
+    upsert: true,
+    contentType: 'image/jpeg',
+    cacheControl: '60'
+  });
+  if (error) throw error;
+  const { error: updateError } = await db.from('nvg_resto_items').update({ image_path: path }).eq('id', id);
+  if (updateError) throw updateError;
+  photoVersion[id] = Date.now();
+}
 
 function esc(s) {
   return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -76,11 +118,17 @@ function setPosMode(mode) {
 
 function paintPos() {
   const active = items.filter((i) => i.active && (posCat === 'all' || i.category === posCat));
-  $('posGrid').innerHTML = active.length ? active.map((item, i) => `
-    <button type="button" data-till="${item.id}" class="min-h-28 rounded-2xl p-4 text-left text-white shadow-sm active:scale-[0.98]" style="background:${TILES[i % TILES.length]}">
-      <span class="block text-lg font-black leading-tight">${esc(item.name)}</span>
-      <span class="block mt-2 text-base font-bold">${euros(item.price_cents)}</span>
-    </button>`).join('') : '<p class="text-sm text-gray-500">Aucun article.</p>';
+  $('posGrid').innerHTML = active.length ? active.map((item, i) => {
+    const src = itemImage(item);
+    return `
+    <button type="button" data-till="${item.id}" class="relative min-h-36 overflow-hidden rounded-2xl p-4 text-left text-white shadow-sm active:scale-[0.98]" style="background:${TILES[i % TILES.length]}">
+      ${src ? `<img src="${esc(src)}" alt="" class="absolute inset-0 h-full w-full object-cover">` : ''}
+      <span class="relative block rounded-xl bg-black/45 px-2 py-2">
+        <span class="block text-lg font-black leading-tight">${esc(item.name)}</span>
+        <span class="block mt-1 text-base font-bold">${euros(item.price_cents)}</span>
+      </span>
+    </button>`;
+  }).join('') : '<p class="text-sm text-gray-500">Aucun article.</p>';
   const rows = [];
   let total = 0;
   for (const [id, qty] of till) {
@@ -148,14 +196,18 @@ async function refreshMenu() {
 
 function paintMenu() {
   const active = items.filter((i) => i.active);
-  const card = (item) => `
+  const card = (item) => {
+    const src = itemImage(item);
+    return `
     <article class="bg-card border border-line rounded-2xl p-4 flex items-center justify-between gap-3">
-      <div class="min-w-0">
+      ${src ? `<img src="${esc(src)}" alt="" class="h-16 w-16 shrink-0 rounded-xl object-cover">` : ''}
+      <div class="min-w-0 flex-1">
         <p class="font-bold text-white truncate">${esc(item.name)}</p>
         <p class="text-xs text-amber-400 font-bold mt-1">${euros(item.price_cents)}</p>
       </div>
       <button type="button" data-add="${item.id}" class="shrink-0 px-3 py-2 bg-white/5 hover:bg-white/10 border border-line rounded-lg text-xs font-black">Ajouter</button>
     </article>`;
+  };
   const food = active.filter((i) => i.category === 'food');
   const drink = active.filter((i) => i.category === 'drink');
   $('foodList').innerHTML = food.length ? food.map(card).join('') : '<p class="text-xs text-gray-500">Rien pour le moment.</p>';
@@ -260,17 +312,25 @@ async function refreshCounter() {
 }
 
 function paintMenuAdmin() {
-  $('menuAdmin').innerHTML = items.map((item) => `
+  $('menuAdmin').innerHTML = items.map((item) => {
+    const src = itemImage(item);
+    return `
     <div class="flex items-center justify-between gap-2 bg-white border border-gray-200 rounded-2xl px-4 py-3 min-h-16">
-      <div class="min-w-0">
+      ${src ? `<img src="${esc(src)}" alt="" class="h-16 w-16 shrink-0 rounded-xl object-cover">` : '<div class="h-16 w-16 shrink-0 rounded-xl bg-gray-100"></div>'}
+      <div class="min-w-0 flex-1">
         <p class="font-black truncate ${item.active ? '' : 'line-through text-gray-400'}">${esc(item.name)}</p>
         <p class="text-sm text-gray-500">${item.category === 'drink' ? 'Boisson' : 'Nourriture'} · ${euros(item.price_cents)}</p>
       </div>
       <div class="flex gap-2 shrink-0">
+        <label class="min-h-12 px-4 rounded-xl border border-gray-300 font-black text-sm flex items-center cursor-pointer">
+          Photo
+          <input type="file" accept="image/jpeg,image/png,image/webp" data-photo="${item.id}" class="hidden">
+        </label>
         <button type="button" data-toggle="${item.id}" class="min-h-12 px-4 rounded-xl border border-gray-300 font-black text-sm">${item.active ? 'Masquer' : 'Afficher'}</button>
         <button type="button" data-del="${item.id}" class="min-h-12 px-4 rounded-xl border border-red-200 text-red-600 font-black text-sm">Suppr.</button>
       </div>
-    </div>`).join('');
+    </div>`;
+  }).join('');
 }
 
 $('loginForm').addEventListener('submit', async (event) => {
@@ -385,11 +445,27 @@ document.body.addEventListener('click', async (event) => {
     await refreshMenu();
   }
   if (del && staff) {
+    const gone = items.find((i) => i.id === del.dataset.del);
     await db.from('nvg_resto_items').delete().eq('id', del.dataset.del);
+    if (gone?.image_path) await db.storage.from('resto-img').remove([gone.image_path]);
     cart.delete(del.dataset.del);
     till.delete(del.dataset.del);
     await refreshMenu();
   }
+});
+
+document.body.addEventListener('change', async (event) => {
+  const input = event.target.closest('[data-photo]');
+  if (!input || !staff || !input.files?.[0]) return;
+  const id = input.dataset.photo;
+  try {
+    await saveItemPhoto(id, input.files[0]);
+    showMsg('itemMsg', 'Photo enregistrée.', true);
+    await refreshMenu();
+  } catch (err) {
+    showMsg('itemMsg', 'Photo refusée. Lance le SQL des photos si ce n’est pas déjà fait.', false);
+  }
+  input.value = '';
 });
 
 $('sendOrder').addEventListener('click', async () => {
@@ -416,15 +492,26 @@ $('itemForm').addEventListener('submit', async (event) => {
     showMsg('itemMsg', 'Prix invalide.', false);
     return;
   }
-  const { error } = await db.from('nvg_resto_items').insert({
+  const { data: created, error } = await db.from('nvg_resto_items').insert({
     name: $('itemName').value.trim(),
     category: $('itemCat').value,
     price_cents: cents,
     sort_order: 100 + items.length
-  });
-  if (error) {
+  }).select('id').single();
+  if (error || !created) {
     showMsg('itemMsg', 'Ajout impossible.', false);
     return;
+  }
+  const photo = $('itemPhoto').files?.[0];
+  if (photo) {
+    try {
+      await saveItemPhoto(created.id, photo);
+    } catch (_err) {
+      showMsg('itemMsg', 'Article ajouté, photo refusée.', false);
+      $('itemForm').reset();
+      await refreshMenu();
+      return;
+    }
   }
   $('itemForm').reset();
   showMsg('itemMsg', 'Article ajouté.', true);
