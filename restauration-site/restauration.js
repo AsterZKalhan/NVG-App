@@ -16,14 +16,35 @@ const NEXT = { recue: 'preparation', preparation: 'prete', prete: 'servie' };
 
 const TILES = ['#ef4444', '#f59e0b', '#22c55e', '#3b82f6', '#a855f7', '#ec4899', '#14b8a6', '#f97316'];
 const GROUPS = [
-  { id: 'boisson', label: 'Boissons' },
-  { id: 'froid', label: 'Plat froid' },
-  { id: 'chaud', label: 'Plat chaud' },
-  { id: 'vege', label: 'Plat végé' },
-  { id: 'dessert', label: 'Dessert' }
+  { id: 'boisson-froide', label: 'Boissons froides', dot: 'bg-sky-400', dark: 'bg-sky-500/15 text-sky-200 border-sky-400/40', light: 'bg-sky-50 text-sky-800 border-sky-200' },
+  { id: 'boisson-chaude', label: 'Boissons chaudes', dot: 'bg-amber-400', dark: 'bg-amber-500/15 text-amber-200 border-amber-400/40', light: 'bg-amber-50 text-amber-800 border-amber-200' },
+  { id: 'froid', label: 'Plats froids', dot: 'bg-cyan-400', dark: 'bg-cyan-500/15 text-cyan-200 border-cyan-400/40', light: 'bg-cyan-50 text-cyan-800 border-cyan-200' },
+  { id: 'chaud', label: 'Plats chauds', dot: 'bg-red-500', dark: 'bg-red-500/15 text-red-200 border-red-400/40', light: 'bg-red-50 text-red-800 border-red-200' },
+  { id: 'vege', label: 'Plats végétaux', dot: 'bg-green-500', dark: 'bg-green-500/15 text-green-200 border-green-400/40', light: 'bg-green-50 text-green-800 border-green-200' },
+  { id: 'dessert', label: 'Desserts', dot: 'bg-pink-400', dark: 'bg-pink-500/15 text-pink-200 border-pink-400/40', light: 'bg-pink-50 text-pink-800 border-pink-200' }
 ];
 function groupLabel(id) {
   return GROUPS.find((g) => g.id === id)?.label || id;
+}
+function itemCategory(item) {
+  if (item?.category === 'boisson') {
+    return /caf[eé]|th[eé]|chocolat|cappuccino|expresso|espresso|chicor/i.test(item.name || '')
+      ? 'boisson-chaude'
+      : 'boisson-froide';
+  }
+  return item?.category || '';
+}
+function groupHead(group, light) {
+  const tone = light ? group.light : group.dark;
+  const line = light ? 'bg-gray-200' : 'bg-white/10';
+  return `
+    <h2 class="mb-4 flex items-center gap-3">
+      <span class="inline-flex items-center gap-2.5 px-4 py-2.5 rounded-2xl border text-lg sm:text-xl font-black uppercase tracking-wide ${tone}">
+        <span class="h-3 w-3 rounded-full ${group.dot}"></span>
+        ${esc(group.label)}
+      </span>
+      <span class="flex-1 h-px ${line}"></span>
+    </h2>`;
 }
 
 let user = null;
@@ -179,21 +200,21 @@ function paintPos() {
   };
   const groups = posCat === 'all' ? GROUPS : GROUPS.filter((g) => g.id === posCat);
   let html = groups.map((group) => {
-    const list = active.filter((item) => item.category === group.id);
+    const list = active.filter((item) => itemCategory(item) === group.id);
     if (!list.length) return '';
     return `
       <section>
-        <h3 class="mb-2 text-sm font-black uppercase tracking-wider text-gray-700">${esc(group.label)}</h3>
+        ${groupHead(group, true)}
         <div class="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-3">${list.map(tile).join('')}</div>
       </section>`;
   }).join('');
   if (posCat === 'all') {
     const known = new Set(GROUPS.map((g) => g.id));
-    const other = active.filter((item) => !known.has(item.category));
+    const other = active.filter((item) => !known.has(itemCategory(item)));
     if (other.length) {
       html += `
         <section>
-          <h3 class="mb-2 text-sm font-black uppercase tracking-wider text-gray-700">À classer</h3>
+          ${groupHead({ label: 'À classer', dot: 'bg-gray-400', light: 'bg-gray-100 text-gray-700 border-gray-200' }, true)}
           <div class="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-3">${other.map(tile).join('')}</div>
         </section>`;
     }
@@ -210,7 +231,7 @@ function paintPos() {
         <button type="button" data-till-dec="${id}" class="w-12 h-12 rounded-xl bg-gray-100 font-black text-xl">−</button>
         <div class="flex-1 min-w-0">
           <p class="font-bold truncate">${esc(item.name)}</p>
-          <p class="text-sm text-gray-500">${esc(groupLabel(item.category))} · ${qty} × ${euros(item.price_cents)}</p>
+          <p class="text-sm text-gray-500">${esc(groupLabel(itemCategory(item)))} · ${qty} × ${euros(item.price_cents)}</p>
         </div>
         <p class="font-black">${euros(item.price_cents * qty)}</p>
       </div>`);
@@ -324,11 +345,11 @@ function paintMenu() {
     </article>`;
   };
   $('menuGroups').innerHTML = GROUPS.map((group) => {
-    const list = active.filter((i) => i.category === group.id);
+    const list = active.filter((i) => itemCategory(i) === group.id);
     if (!list.length) return '';
     return `
       <div>
-        <h2 class="text-sm font-black uppercase tracking-wider text-white mb-3">${esc(group.label)}</h2>
+        ${groupHead(group, false)}
         <div class="grid sm:grid-cols-2 gap-3">${list.map(card).join('')}</div>
       </div>`;
   }).join('') || '<p class="text-xs text-gray-500">Rien pour le moment.</p>';
@@ -451,9 +472,9 @@ function paintMenuAdmin() {
       ${src ? `<img src="${esc(src)}" alt="" class="h-16 w-16 shrink-0 rounded-xl object-cover">` : '<div class="h-16 w-16 shrink-0 rounded-xl bg-gray-100"></div>'}
       <div class="min-w-0 flex-1">
         <p class="font-black truncate ${item.active ? '' : 'line-through text-gray-400'}">${esc(item.name)}</p>
-        <p class="text-sm text-gray-500">${esc(groupLabel(item.category))} · ${euros(item.price_cents)}</p>
+        <p class="text-sm text-gray-500">${esc(groupLabel(itemCategory(item)))} · ${euros(item.price_cents)}</p>
         <select data-set-cat="${item.id}" class="mt-2 min-h-10 rounded-lg border border-gray-300 px-2 text-sm">
-          ${GROUPS.map((g) => `<option value="${g.id}" ${item.category === g.id ? 'selected' : ''}>${esc(g.label)}</option>`).join('')}
+          ${GROUPS.map((g) => `<option value="${g.id}" ${itemCategory(item) === g.id ? 'selected' : ''}>${esc(g.label)}</option>`).join('')}
         </select>
       </div>
       <div class="flex gap-2 shrink-0">
@@ -625,7 +646,7 @@ document.body.addEventListener('change', async (event) => {
   const cat = event.target.closest('[data-set-cat]');
   if (cat && staff) {
     const { error } = await db.from('nvg_resto_items').update({ category: cat.value }).eq('id', cat.dataset.setCat);
-    if (error) showMsg('itemMsg', 'Groupe refusé. Lance le SQL des groupes si ce n’est pas déjà fait.', false);
+    if (error) showMsg('itemMsg', 'Groupe refusé. Lance le SQL des boissons si ce n’est pas déjà fait.', false);
     else await refreshMenu();
     return;
   }

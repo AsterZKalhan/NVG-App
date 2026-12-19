@@ -16,7 +16,7 @@ do $$
 begin
   if not exists (select 1 from pg_constraint where conname = 'nvg_resto_items_category_chk') then
     alter table public.nvg_resto_items
-      add constraint nvg_resto_items_category_chk check (category in ('boisson', 'froid', 'chaud', 'vege', 'dessert'));
+      add constraint nvg_resto_items_category_chk check (category in ('boisson-froide', 'boisson-chaude', 'froid', 'chaud', 'vege', 'dessert'));
   end if;
   if not exists (select 1 from pg_constraint where conname = 'nvg_resto_items_price_chk') then
     alter table public.nvg_resto_items
@@ -302,8 +302,8 @@ from (values
   ('Hot-dog', 'chaud', 350, 10),
   ('Sandwich', 'froid', 450, 20),
   ('Barre', 'dessert', 150, 30),
-  ('Eau 50 cl', 'boisson', 100, 40),
-  ('Soda', 'boisson', 200, 50),
-  ('Café', 'boisson', 150, 60)
+  ('Eau 50 cl', 'boisson-froide', 100, 40),
+  ('Soda', 'boisson-froide', 200, 50),
+  ('Café', 'boisson-chaude', 150, 60)
 ) as v(name, category, price_cents, sort_order)
 where not exists (select 1 from public.nvg_resto_items);
