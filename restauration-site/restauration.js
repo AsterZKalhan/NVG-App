@@ -130,12 +130,15 @@ function paintPos() {
   const active = items.filter((i) => i.active);
   const tile = (item, i) => {
     const src = itemImage(item);
+    const color = TILES[i % TILES.length];
     return `
-    <button type="button" data-till="${item.id}" class="relative min-h-36 overflow-hidden rounded-2xl p-4 text-left text-white shadow-sm active:scale-[0.98]" style="background:${TILES[i % TILES.length]}">
-      ${src ? `<img src="${esc(src)}" alt="" class="absolute inset-0 h-full w-full object-cover">` : ''}
-      <span class="relative block rounded-xl bg-black/45 px-2 py-2">
-        <span class="block text-lg font-black leading-tight">${esc(item.name)}</span>
-        <span class="block mt-1 text-base font-bold">${euros(item.price_cents)}</span>
+    <button type="button" data-till="${item.id}" class="flex flex-col overflow-hidden rounded-2xl bg-white text-left text-white shadow-sm active:scale-[0.98]">
+      <span class="relative aspect-square overflow-hidden" style="background:${color}">
+        ${src ? `<img src="${esc(src)}" alt="" class="absolute inset-0 h-full w-full object-cover">` : ''}
+      </span>
+      <span class="px-3 py-2.5" style="background:${color}">
+        <span class="block text-base font-black leading-tight line-clamp-2">${esc(item.name)}</span>
+        <span class="block mt-0.5 text-sm font-bold">${euros(item.price_cents)}</span>
       </span>
     </button>`;
   };
