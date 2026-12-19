@@ -19,8 +19,8 @@ const GROUPS = [
   { id: 'boisson-chaude', label: 'Boissons chaudes', color: '#f59e0b', ink: '#fff', dot: 'bg-amber-400', dark: 'bg-amber-500/15 text-amber-200 border-amber-400/40', light: 'bg-amber-50 text-amber-800 border-amber-200' },
   { id: 'froid', label: 'Plats froids', color: '#06b6d4', ink: '#fff', dot: 'bg-cyan-400', dark: 'bg-cyan-500/15 text-cyan-200 border-cyan-400/40', light: 'bg-cyan-50 text-cyan-800 border-cyan-200' },
   { id: 'chaud', label: 'Plats chauds', color: '#ef4444', ink: '#fff', dot: 'bg-red-500', dark: 'bg-red-500/15 text-red-200 border-red-400/40', light: 'bg-red-50 text-red-800 border-red-200' },
-  { id: 'vege', label: 'Plats végétaux', color: '#16a34a', ink: '#fff', dot: 'bg-green-500', dark: 'bg-green-500/15 text-green-200 border-green-400/40', light: 'bg-green-50 text-green-800 border-green-200' },
-  { id: 'accompagnement', label: 'Accompagnements', color: '#eab308', ink: '#111827', dot: 'bg-yellow-400', dark: 'bg-yellow-500/15 text-yellow-200 border-yellow-400/40', light: 'bg-yellow-50 text-yellow-800 border-yellow-200' },
+  { id: 'vege', label: 'Plats végétaux', color: '#166534', ink: '#fff', dot: 'bg-green-800', dark: 'bg-green-800/20 text-green-200 border-green-700/40', light: 'bg-green-50 text-green-900 border-green-300' },
+  { id: 'accompagnement', label: 'Accompagnements', color: '#22c55e', ink: '#fff', dot: 'bg-green-500', dark: 'bg-green-500/15 text-green-200 border-green-400/40', light: 'bg-green-50 text-green-800 border-green-200' },
   { id: 'dessert', label: 'Desserts', color: '#ec4899', ink: '#fff', dot: 'bg-pink-400', dark: 'bg-pink-500/15 text-pink-200 border-pink-400/40', light: 'bg-pink-50 text-pink-800 border-pink-200' }
 ];
 function groupLabel(id) {
