@@ -188,13 +188,13 @@ function paintPos() {
     const src = itemImage(item);
     const color = TILES[i % TILES.length];
     return `
-    <button type="button" data-till="${item.id}" class="flex flex-col overflow-hidden rounded-2xl bg-white text-left text-white shadow-sm active:scale-[0.98]">
+    <button type="button" data-till="${item.id}" class="flex flex-col overflow-hidden rounded-lg bg-white text-left text-white shadow-sm active:scale-[0.98]">
       <span class="relative aspect-square overflow-hidden" style="background:${color}">
         ${src ? `<img src="${esc(src)}" alt="" class="absolute inset-0 h-full w-full object-cover">` : ''}
       </span>
-      <span class="px-3 py-2.5" style="background:${color}">
-        <span class="block text-base font-black leading-tight line-clamp-2">${esc(item.name)}</span>
-        <span class="block mt-0.5 text-sm font-bold">${euros(item.price_cents)}</span>
+      <span class="px-1.5 py-1" style="background:${color}">
+        <span class="block text-[11px] font-black leading-tight line-clamp-2">${esc(item.name)}</span>
+        <span class="block text-[11px] font-bold">${euros(item.price_cents)}</span>
       </span>
     </button>`;
   };
@@ -205,7 +205,7 @@ function paintPos() {
     return `
       <section>
         ${groupHead(group, true)}
-        <div class="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-3">${list.map(tile).join('')}</div>
+        <div class="grid gap-2 [grid-template-columns:repeat(auto-fill,88px)]">${list.map(tile).join('')}</div>
       </section>`;
   }).join('');
   if (posCat === 'all') {
@@ -215,7 +215,7 @@ function paintPos() {
       html += `
         <section>
           ${groupHead({ label: 'À classer', dot: 'bg-gray-400', light: 'bg-gray-100 text-gray-700 border-gray-200' }, true)}
-          <div class="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-3">${other.map(tile).join('')}</div>
+          <div class="grid gap-2 [grid-template-columns:repeat(auto-fill,88px)]">${other.map(tile).join('')}</div>
         </section>`;
     }
   }
