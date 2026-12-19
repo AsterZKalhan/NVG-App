@@ -404,6 +404,18 @@ function paintCart() {
   $('sendOrder').disabled = rows.length === 0;
 }
 
+const CHECK_KEY = 'nvg-resto-line-checks';
+function checkedLines() {
+  try { return new Set(JSON.parse(localStorage.getItem(CHECK_KEY) || '[]')); }
+  catch { return new Set(); }
+}
+function setLineChecked(id, on) {
+  const set = checkedLines();
+  if (on) set.add(id);
+  else set.delete(id);
+  localStorage.setItem(CHECK_KEY, JSON.stringify([...set]));
+}
+
 function linesHtml(lines) {
   return (lines || []).map((l) => `<li>${esc(l.qty)} × ${esc(l.name)}</li>`).join('');
 }
@@ -443,7 +455,7 @@ async function refreshCounter() {
   const since = new Date();
   since.setHours(0, 0, 0, 0);
   const { data, error } = await db.from('nvg_resto_orders')
-    .select('id,ticket,display_name,status,total_cents,created_at,nvg_resto_order_lines(name,qty,price_cents)')
+    .select('id,ticket,display_name,status,total_cents,created_at,nvg_resto_order_lines(id,name,qty,price_cents)')
     .gte('created_at', since.toISOString())
     .order('created_at', { ascending: true });
   if (error) {
@@ -459,6 +471,8 @@ async function refreshCounter() {
     const next = NEXT[order.status];
     const served = order.status === 'servie';
     const lines = order.nvg_resto_order_lines || [];
+    const preparing = order.status === 'preparation';
+    const doneLines = checkedLines();
     const badge = served
       ? 'bg-emerald-100 text-emerald-800'
       : 'bg-amber-100 text-amber-800';
@@ -470,7 +484,13 @@ async function refreshCounter() {
           </div>
           <span class="shrink-0 text-[10px] font-black uppercase tracking-wider px-2 py-1 rounded-full ${badge}">${esc(STATUS[order.status] || order.status)}</span>
         </div>
-        <ul class="text-xs text-gray-700 leading-tight">${lines.map((l) => `<li>${esc(l.qty)} × ${esc(l.name)}</li>`).join('')}</ul>
+        <ul class="text-xs text-gray-700 leading-tight space-y-1">${lines.map((l) => {
+          const on = !!(l.id && doneLines.has(l.id));
+          return `<li class="flex items-center gap-2 min-h-6">
+            ${preparing && l.id ? `<input type="checkbox" data-check-line="${l.id}" ${on ? 'checked' : ''} class="w-6 h-6 shrink-0 accent-red-600">` : ''}
+            <span data-line-label class="${on ? 'line-through text-gray-400' : ''}">${esc(l.qty)} × ${esc(l.name)}</span>
+          </li>`;
+        }).join('')}</ul>
         <div class="flex items-center gap-2">
           <p class="text-sm font-black">${euros(order.total_cents)}</p>
           ${next ? `<button type="button" data-status="${order.id}" data-next="${next}" class="flex-1 min-h-9 rounded-lg bg-red-600 text-white font-black text-xs">${esc(STATUS[next])}</button>` : ''}
@@ -670,6 +690,16 @@ document.body.addEventListener('click', async (event) => {
 });
 
 document.body.addEventListener('change', async (event) => {
+  const box = event.target.closest('[data-check-line]');
+  if (box) {
+    setLineChecked(box.dataset.checkLine, box.checked);
+    const label = box.closest('li')?.querySelector('[data-line-label]');
+    if (label) {
+      label.classList.toggle('line-through', box.checked);
+      label.classList.toggle('text-gray-400', box.checked);
+    }
+    return;
+  }
   const cat = event.target.closest('[data-set-cat]');
   if (cat && staff) {
     const { error } = await db.from('nvg_resto_items').update({ category: cat.value }).eq('id', cat.dataset.setCat);
