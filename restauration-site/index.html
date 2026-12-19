@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="fr" class="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Restauration — Virtual Lan</title>
+  <meta name="theme-color" content="#07090e">
+  <meta name="description" content="Commande nourriture et boissons au stand Virtual Lan. Paiement au comptoir.">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = { theme: { extend: { colors: { ink: '#07090e', card: '#121722', line: '#1f293d' } } } }
+  </script>
+  <style>
+    body { background: #07090e; }
+    .tab.on { background: #dc2626; color: #fff; border-color: #dc2626; }
+  </style>
+</head>
+<body class="min-h-screen text-gray-200 antialiased">
+  <header class="border-b border-line bg-ink/90 backdrop-blur sticky top-0 z-30">
+    <div class="max-w-5xl mx-auto px-4 py-3 flex items-center justify-between gap-3">
+      <div class="min-w-0">
+        <p class="text-[10px] uppercase tracking-[0.25em] text-amber-400 font-black">Virtual Lan</p>
+        <h1 class="text-lg font-black text-white">Restauration</h1>
+      </div>
+      <div id="who" class="hidden items-center gap-2 min-w-0">
+        <span id="whoName" class="text-xs font-bold text-white truncate max-w-[180px]"></span>
+        <button type="button" id="logout" class="px-3 py-2 bg-white/5 hover:bg-white/10 border border-line text-[10px] font-bold rounded-lg">Déconnexion</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-5xl mx-auto px-4 py-6">
+    <section id="gate" class="max-w-md mx-auto bg-card border border-line rounded-2xl p-6 space-y-4">
+      <div>
+        <h2 class="text-lg font-black text-white">Compte tournoi</h2>
+        <p class="text-xs text-gray-400 mt-1">Même identifiants que virtual-lan.fr. La commande est à ton nom. Tu paies au stand.</p>
+      </div>
+      <form id="loginForm" class="space-y-3">
+        <input id="email" type="email" required autocomplete="email" placeholder="E-mail" class="w-full bg-ink border border-line rounded-xl px-4 py-3 text-sm text-white focus:border-red-600 focus:outline-none">
+        <input id="password" type="password" required autocomplete="current-password" placeholder="Mot de passe" class="w-full bg-ink border border-line rounded-xl px-4 py-3 text-sm text-white focus:border-red-600 focus:outline-none">
+        <button type="submit" class="w-full px-4 py-3 bg-red-600 hover:bg-red-500 text-white font-black text-sm rounded-xl">Se connecter</button>
+      </form>
+      <p id="loginError" class="text-xs text-red-400 hidden"></p>
+      <p class="text-[11px] text-gray-500">Pas encore de compte ? <a class="text-amber-400 hover:underline" href="https://virtual-lan.fr" target="_blank" rel="noopener">Créer un compte sur le tournoi</a></p>
+    </section>
+
+    <section id="app" class="hidden space-y-5">
+      <div class="flex flex-wrap gap-2">
+        <button type="button" data-view="order" class="view-tab tab on px-3 py-2 rounded-lg border border-line text-[11px] font-bold uppercase tracking-wider">Commander</button>
+        <button type="button" data-view="counter" id="tabCounter" class="view-tab tab hidden px-3 py-2 rounded-lg border border-line text-[11px] font-bold uppercase tracking-wider text-gray-300">Comptoir</button>
+      </div>
+      <p class="text-xs text-gray-400">Nourriture et boissons du stand. Paiement sur place, pas en ligne.</p>
+
+      <div id="view-order" class="grid lg:grid-cols-[1fr_280px] gap-5">
+        <div class="space-y-6">
+          <div>
+            <h2 class="text-sm font-black uppercase tracking-wider text-white mb-3">Nourriture</h2>
+            <div id="foodList" class="grid sm:grid-cols-2 gap-3"></div>
+          </div>
+          <div>
+            <h2 class="text-sm font-black uppercase tracking-wider text-white mb-3">Boissons</h2>
+            <div id="drinkList" class="grid sm:grid-cols-2 gap-3"></div>
+          </div>
+        </div>
+        <aside class="space-y-4">
+          <div class="bg-card border border-line rounded-2xl p-4 space-y-3 lg:sticky lg:top-20">
+            <h2 class="text-sm font-black text-white">Panier</h2>
+            <div id="cart" class="space-y-2 text-sm"></div>
+            <p id="cartTotal" class="text-sm font-black text-white">0,00 €</p>
+            <button type="button" id="sendOrder" class="w-full px-4 py-3 bg-red-600 hover:bg-red-500 disabled:opacity-40 text-white font-black text-xs uppercase rounded-xl">Envoyer la commande</button>
+            <p id="orderMsg" class="text-xs hidden"></p>
+          </div>
+          <div class="bg-card border border-line rounded-2xl p-4 space-y-3">
+            <h2 class="text-sm font-black text-white">Mes commandes</h2>
+            <div id="mine" class="space-y-2"></div>
+          </div>
+        </aside>
+      </div>
+
+      <div id="view-counter" class="hidden space-y-6">
+        <div>
+          <h2 class="text-sm font-black uppercase tracking-wider text-white mb-3">Commandes</h2>
+          <div id="queue" class="space-y-3"></div>
+        </div>
+        <div class="bg-card border border-line rounded-2xl p-4 space-y-4">
+          <h2 class="text-sm font-black text-white">Menu du stand</h2>
+          <form id="itemForm" class="grid sm:grid-cols-4 gap-2">
+            <input id="itemName" required maxlength="80" placeholder="Nom" class="sm:col-span-2 bg-ink border border-line rounded-xl px-3 py-2 text-sm text-white focus:border-red-600 focus:outline-none">
+            <select id="itemCat" class="bg-ink border border-line rounded-xl px-3 py-2 text-sm text-white">
+              <option value="food">Nourriture</option>
+              <option value="drink">Boisson</option>
+            </select>
+            <input id="itemPrice" required inputmode="decimal" placeholder="Prix €" class="bg-ink border border-line rounded-xl px-3 py-2 text-sm text-white focus:border-red-600 focus:outline-none">
+            <button type="submit" class="sm:col-span-4 px-4 py-2 bg-amber-500 hover:bg-amber-400 text-black font-black text-xs uppercase rounded-xl">Ajouter au menu</button>
+          </form>
+          <p id="itemMsg" class="text-xs hidden"></p>
+          <div id="menuAdmin" class="space-y-2"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script src="./auth-shared.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="./restauration.js"></script>
+</body>
+</html>
