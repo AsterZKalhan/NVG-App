@@ -34,7 +34,7 @@
 </head>
 <body class="min-h-screen text-gray-200 antialiased">
   <header class="border-b border-line bg-ink/90 backdrop-blur sticky top-0 z-30">
-    <div class="max-w-5xl mx-auto px-4 py-3 flex items-center justify-between gap-3">
+    <div class="relative max-w-5xl mx-auto px-4 py-3 flex items-center justify-between gap-3">
       <a href="./" class="flex items-center gap-3 min-w-0">
         <img src="./Logos/virtual-lan-rouge.png" alt="Virtual Lan" class="w-12 h-12 shrink-0 object-contain">
         <div class="min-w-0">
@@ -42,6 +42,7 @@
           <p class="mt-1 text-[10px] text-amber-400 uppercase font-bold tracking-widest truncate">Normandy Viking Gaming</p>
         </div>
       </a>
+      <a id="caisseLink" href="/caisse" class="hidden absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 px-4 py-2 bg-red-600 hover:bg-red-500 text-white text-[11px] font-black uppercase tracking-wider rounded-lg">Caisse</a>
       <div id="who" class="hidden items-center gap-2 min-w-0">
         <span id="whoName" class="text-xs font-bold text-white truncate max-w-[180px]"></span>
         <button type="button" id="logout" data-logout class="px-3 py-2 bg-white/5 hover:bg-white/10 border border-line text-[10px] font-bold rounded-lg">Déconnexion</button>

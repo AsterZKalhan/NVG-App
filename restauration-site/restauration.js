@@ -28,6 +28,7 @@ function groupLabel(id) {
 
 let user = null;
 let staff = false;
+let admin = false;
 let displayName = '';
 let items = [];
 let cart = new Map();
@@ -227,14 +228,23 @@ async function loadProfile() {
   displayName = profile?.name || 'Joueur';
   const { data: staffFlag, error: staffError } = await db.rpc('nvg_resto_is_staff');
   staff = !staffError && staffFlag === true;
+  const { data: adminFlag, error: adminError } = await db.rpc('nvg_is_admin');
+  admin = !adminError && adminFlag === true;
+}
+
+function showCaisseLink() {
+  const link = $('caisseLink');
+  if (link) link.classList.toggle('hidden', !(user && admin));
 }
 
 async function bootOrder() {
   if (!user) {
+    admin = false;
     $('gate').classList.remove('hidden');
     $('app').classList.add('hidden');
     $('who').classList.add('hidden');
     $('who').classList.remove('flex');
+    showCaisseLink();
     return;
   }
   await loadProfile();
@@ -243,6 +253,7 @@ async function bootOrder() {
   $('who').classList.remove('hidden');
   $('who').classList.add('flex');
   $('whoName').textContent = displayName;
+  showCaisseLink();
   await refreshMenu();
   await refreshMine();
 }
