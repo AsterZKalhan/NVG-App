@@ -127,8 +127,8 @@ function setPosMode(mode) {
 }
 
 function paintPos() {
-  const active = items.filter((i) => i.active && (posCat === 'all' || i.category === posCat));
-  $('posGrid').innerHTML = active.length ? active.map((item, i) => {
+  const active = items.filter((i) => i.active);
+  const tile = (item, i) => {
     const src = itemImage(item);
     return `
     <button type="button" data-till="${item.id}" class="relative min-h-36 overflow-hidden rounded-2xl p-4 text-left text-white shadow-sm active:scale-[0.98]" style="background:${TILES[i % TILES.length]}">
@@ -138,7 +138,29 @@ function paintPos() {
         <span class="block mt-1 text-base font-bold">${euros(item.price_cents)}</span>
       </span>
     </button>`;
-  }).join('') : '<p class="text-sm text-gray-500">Aucun article.</p>';
+  };
+  const groups = posCat === 'all' ? GROUPS : GROUPS.filter((g) => g.id === posCat);
+  let html = groups.map((group) => {
+    const list = active.filter((item) => item.category === group.id);
+    if (!list.length) return '';
+    return `
+      <section>
+        <h3 class="mb-2 text-sm font-black uppercase tracking-wider text-gray-700">${esc(group.label)}</h3>
+        <div class="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-3">${list.map(tile).join('')}</div>
+      </section>`;
+  }).join('');
+  if (posCat === 'all') {
+    const known = new Set(GROUPS.map((g) => g.id));
+    const other = active.filter((item) => !known.has(item.category));
+    if (other.length) {
+      html += `
+        <section>
+          <h3 class="mb-2 text-sm font-black uppercase tracking-wider text-gray-700">À classer</h3>
+          <div class="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-3">${other.map(tile).join('')}</div>
+        </section>`;
+    }
+  }
+  $('posGrid').innerHTML = html || '<p class="text-sm text-gray-500">Aucun article.</p>';
   const rows = [];
   let total = 0;
   for (const [id, qty] of till) {
@@ -150,7 +172,7 @@ function paintPos() {
         <button type="button" data-till-dec="${id}" class="w-12 h-12 rounded-xl bg-gray-100 font-black text-xl">−</button>
         <div class="flex-1 min-w-0">
           <p class="font-bold truncate">${esc(item.name)}</p>
-          <p class="text-sm text-gray-500">${qty} × ${euros(item.price_cents)}</p>
+          <p class="text-sm text-gray-500">${esc(groupLabel(item.category))} · ${qty} × ${euros(item.price_cents)}</p>
         </div>
         <p class="font-black">${euros(item.price_cents * qty)}</p>
       </div>`);
