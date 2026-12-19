@@ -9,4 +9,4 @@ update public.nvg_resto_items set category = 'chaud' where category = 'food';
 
 alter table public.nvg_resto_items
   add constraint nvg_resto_items_category_chk
-  check (category in ('boisson', 'boisson-froide', 'boisson-chaude', 'froid', 'chaud', 'vege', 'dessert'));
+  check (category in ('boisson', 'boisson-froide', 'boisson-chaude', 'froid', 'chaud', 'vege', 'accompagnement', 'dessert'));

@@ -21,6 +21,7 @@ const GROUPS = [
   { id: 'froid', label: 'Plats froids', dot: 'bg-cyan-400', dark: 'bg-cyan-500/15 text-cyan-200 border-cyan-400/40', light: 'bg-cyan-50 text-cyan-800 border-cyan-200' },
   { id: 'chaud', label: 'Plats chauds', dot: 'bg-red-500', dark: 'bg-red-500/15 text-red-200 border-red-400/40', light: 'bg-red-50 text-red-800 border-red-200' },
   { id: 'vege', label: 'Plats végétaux', dot: 'bg-green-500', dark: 'bg-green-500/15 text-green-200 border-green-400/40', light: 'bg-green-50 text-green-800 border-green-200' },
+  { id: 'accompagnement', label: 'Accompagnements', dot: 'bg-yellow-400', dark: 'bg-yellow-500/15 text-yellow-200 border-yellow-400/40', light: 'bg-yellow-50 text-yellow-800 border-yellow-200' },
   { id: 'dessert', label: 'Desserts', dot: 'bg-pink-400', dark: 'bg-pink-500/15 text-pink-200 border-pink-400/40', light: 'bg-pink-50 text-pink-800 border-pink-200' }
 ];
 function groupLabel(id) {
@@ -34,8 +35,17 @@ function itemCategory(item) {
   }
   return item?.category || '';
 }
-function groupHead(group, light) {
+function groupHead(group, light, flow) {
   const tone = light ? group.light : group.dark;
+  if (flow) {
+    return `
+      <h2 class="mb-1">
+        <span class="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg border text-[11px] font-black uppercase tracking-wide ${tone}">
+          <span class="h-2 w-2 rounded-full ${group.dot}"></span>
+          ${esc(group.label)}
+        </span>
+      </h2>`;
+  }
   const line = light ? 'bg-gray-200' : 'bg-white/10';
   return `
     <h2 class="mb-4 flex items-center gap-3">
@@ -161,6 +171,7 @@ function setPosMode(mode) {
   });
   document.querySelectorAll('.pos-mode').forEach((b) => b.classList.toggle('on', b.dataset.pos === mode));
   if (mode === 'commandes') requestAnimationFrame(fitQueues);
+  if (mode === 'caisse') requestAnimationFrame(fitPos);
 }
 
 function fitQueue(el) {
@@ -181,6 +192,21 @@ function fitQueues() {
   fitQueue($('queueDone'));
 }
 
+function fitPos() {
+  const host = $('posGrid');
+  const box = $('posScale');
+  if (!host || !box) return;
+  box.style.zoom = '1';
+  const style = getComputedStyle(host);
+  const availableW = host.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+  const availableH = host.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
+  const neededW = box.scrollWidth;
+  const neededH = box.scrollHeight;
+  if (availableW <= 0 || availableH <= 0 || neededW <= 0 || neededH <= 0) return;
+  const scale = Math.min(1, availableW / neededW, availableH / neededH);
+  if (scale < 0.999) box.style.zoom = String(scale);
+}
+
 function paintPos() {
   if (!$('posGrid')) return;
   const active = items.filter((i) => i.active);
@@ -188,7 +214,7 @@ function paintPos() {
     const src = itemImage(item);
     const color = TILES[i % TILES.length];
     return `
-    <button type="button" data-till="${item.id}" class="flex flex-col overflow-hidden rounded-lg bg-white text-left text-white shadow-sm active:scale-[0.98]">
+    <button type="button" data-till="${item.id}" style="width:88px" class="flex shrink-0 flex-col overflow-hidden rounded-lg bg-white text-left text-white shadow-sm active:scale-[0.98]">
       <span class="relative aspect-square overflow-hidden" style="background:${color}">
         ${src ? `<img src="${esc(src)}" alt="" class="absolute inset-0 h-full w-full object-cover">` : ''}
       </span>
@@ -198,28 +224,28 @@ function paintPos() {
       </span>
     </button>`;
   };
+  const block = (group, list) => `
+    <section class="max-w-full">
+      ${groupHead(group, true, true)}
+      <div class="flex max-w-full flex-wrap gap-1.5">${list.map(tile).join('')}</div>
+    </section>`;
   const groups = posCat === 'all' ? GROUPS : GROUPS.filter((g) => g.id === posCat);
   let html = groups.map((group) => {
     const list = active.filter((item) => itemCategory(item) === group.id);
     if (!list.length) return '';
-    return `
-      <section>
-        ${groupHead(group, true)}
-        <div class="grid gap-2 [grid-template-columns:repeat(auto-fill,88px)]">${list.map(tile).join('')}</div>
-      </section>`;
+    return block(group, list);
   }).join('');
   if (posCat === 'all') {
     const known = new Set(GROUPS.map((g) => g.id));
     const other = active.filter((item) => !known.has(itemCategory(item)));
     if (other.length) {
-      html += `
-        <section>
-          ${groupHead({ label: 'À classer', dot: 'bg-gray-400', light: 'bg-gray-100 text-gray-700 border-gray-200' }, true)}
-          <div class="grid gap-2 [grid-template-columns:repeat(auto-fill,88px)]">${other.map(tile).join('')}</div>
-        </section>`;
+      html += block({ label: 'À classer', dot: 'bg-gray-400', light: 'bg-gray-100 text-gray-700 border-gray-200' }, other);
     }
   }
-  $('posGrid').innerHTML = html || '<p class="text-sm text-gray-500">Aucun article.</p>';
+  $('posGrid').innerHTML = html
+    ? `<div id="posScale" class="flex flex-wrap content-start items-start gap-x-4 gap-y-3">${html}</div>`
+    : '<p class="text-sm text-gray-500">Aucun article.</p>';
+  requestAnimationFrame(fitPos);
   const rows = [];
   let total = 0;
   for (const [id, qty] of till) {
@@ -461,7 +487,8 @@ async function refreshCounter() {
   requestAnimationFrame(fitQueues);
 }
 
-window.addEventListener('resize', fitQueues);
+window.addEventListener('resize', () => { fitQueues(); fitPos(); });
+if (window.ResizeObserver && $('posGrid')) new ResizeObserver(() => fitPos()).observe($('posGrid'));
 
 function paintMenuAdmin() {
   if (!$('menuAdmin')) return;
@@ -646,7 +673,7 @@ document.body.addEventListener('change', async (event) => {
   const cat = event.target.closest('[data-set-cat]');
   if (cat && staff) {
     const { error } = await db.from('nvg_resto_items').update({ category: cat.value }).eq('id', cat.dataset.setCat);
-    if (error) showMsg('itemMsg', 'Groupe refusé. Lance le SQL des boissons si ce n’est pas déjà fait.', false);
+    if (error) showMsg('itemMsg', 'Groupe refusé. Lance le SQL des accompagnements si ce n’est pas déjà fait.', false);
     else await refreshMenu();
     return;
   }

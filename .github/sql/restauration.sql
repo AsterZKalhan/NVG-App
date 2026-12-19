@@ -16,7 +16,7 @@ do $$
 begin
   if not exists (select 1 from pg_constraint where conname = 'nvg_resto_items_category_chk') then
     alter table public.nvg_resto_items
-      add constraint nvg_resto_items_category_chk check (category in ('boisson-froide', 'boisson-chaude', 'froid', 'chaud', 'vege', 'dessert'));
+      add constraint nvg_resto_items_category_chk check (category in ('boisson-froide', 'boisson-chaude', 'froid', 'chaud', 'vege', 'accompagnement', 'dessert'));
   end if;
   if not exists (select 1 from pg_constraint where conname = 'nvg_resto_items_price_chk') then
     alter table public.nvg_resto_items

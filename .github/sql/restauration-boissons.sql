@@ -16,4 +16,4 @@ where category = 'boisson';
 
 alter table public.nvg_resto_items
   add constraint nvg_resto_items_category_chk
-  check (category in ('boisson-froide', 'boisson-chaude', 'froid', 'chaud', 'vege', 'dessert'));
+  check (category in ('boisson-froide', 'boisson-chaude', 'froid', 'chaud', 'vege', 'accompagnement', 'dessert'));
