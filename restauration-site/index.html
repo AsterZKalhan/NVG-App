@@ -73,14 +73,7 @@
 
       <div id="view-order" class="grid lg:grid-cols-[1fr_280px] gap-5">
         <div class="space-y-6">
-          <div>
-            <h2 class="text-sm font-black uppercase tracking-wider text-white mb-3">Nourriture</h2>
-            <div id="foodList" class="grid sm:grid-cols-2 gap-3"></div>
-          </div>
-          <div>
-            <h2 class="text-sm font-black uppercase tracking-wider text-white mb-3">Boissons</h2>
-            <div id="drinkList" class="grid sm:grid-cols-2 gap-3"></div>
-          </div>
+          <div id="menuGroups" class="space-y-6"></div>
         </div>
         <aside class="space-y-4">
           <div class="bg-card border border-line rounded-2xl p-4 space-y-3 lg:sticky lg:top-20">
@@ -120,8 +113,11 @@
       <div class="min-h-0 flex flex-col border-r border-gray-200">
         <div class="shrink-0 flex gap-2 p-3 overflow-x-auto bg-white border-b border-gray-200">
           <button type="button" data-cat="all" class="pos-cat on min-h-14 px-5 rounded-2xl font-black text-sm bg-gray-900 text-white">Tout</button>
-          <button type="button" data-cat="food" class="pos-cat min-h-14 px-5 rounded-2xl font-black text-sm bg-amber-400 text-black">Nourriture</button>
-          <button type="button" data-cat="drink" class="pos-cat min-h-14 px-5 rounded-2xl font-black text-sm bg-sky-500 text-white">Boissons</button>
+          <button type="button" data-cat="boisson" class="pos-cat min-h-14 px-5 rounded-2xl font-black text-sm bg-sky-500 text-white">Boissons</button>
+          <button type="button" data-cat="froid" class="pos-cat min-h-14 px-5 rounded-2xl font-black text-sm bg-cyan-500 text-white">Plat froid</button>
+          <button type="button" data-cat="chaud" class="pos-cat min-h-14 px-5 rounded-2xl font-black text-sm bg-red-500 text-white">Plat chaud</button>
+          <button type="button" data-cat="vege" class="pos-cat min-h-14 px-5 rounded-2xl font-black text-sm bg-green-600 text-white">Plat végé</button>
+          <button type="button" data-cat="dessert" class="pos-cat min-h-14 px-5 rounded-2xl font-black text-sm bg-pink-500 text-white">Dessert</button>
         </div>
         <div id="posGrid" class="flex-1 overflow-auto p-3 grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-3 content-start"></div>
       </div>
@@ -148,8 +144,11 @@
       <form id="itemForm" class="max-w-3xl grid sm:grid-cols-4 gap-2 mb-4">
         <input id="itemName" required maxlength="80" placeholder="Nom" class="sm:col-span-2 min-h-14 bg-white border border-gray-300 rounded-xl px-4 text-base focus:outline-none">
         <select id="itemCat" class="min-h-14 bg-white border border-gray-300 rounded-xl px-3 text-base">
-          <option value="food">Nourriture</option>
-          <option value="drink">Boisson</option>
+          <option value="boisson">Boissons</option>
+          <option value="froid">Plat froid</option>
+          <option value="chaud">Plat chaud</option>
+          <option value="vege">Plat végé</option>
+          <option value="dessert">Dessert</option>
         </select>
         <input id="itemPrice" required inputmode="decimal" placeholder="Prix €" class="min-h-14 bg-white border border-gray-300 rounded-xl px-4 text-base focus:outline-none">
         <label class="sm:col-span-4 min-h-14 flex items-center gap-3 bg-white border border-gray-300 rounded-xl px-4 text-sm font-bold text-gray-700">

@@ -15,6 +15,16 @@ const STATUS = {
 const NEXT = { recue: 'preparation', preparation: 'prete', prete: 'servie' };
 
 const TILES = ['#ef4444', '#f59e0b', '#22c55e', '#3b82f6', '#a855f7', '#ec4899', '#14b8a6', '#f97316'];
+const GROUPS = [
+  { id: 'boisson', label: 'Boissons' },
+  { id: 'froid', label: 'Plat froid' },
+  { id: 'chaud', label: 'Plat chaud' },
+  { id: 'vege', label: 'Plat végé' },
+  { id: 'dessert', label: 'Dessert' }
+];
+function groupLabel(id) {
+  return GROUPS.find((g) => g.id === id)?.label || id;
+}
 
 let user = null;
 let staff = false;
@@ -208,10 +218,15 @@ function paintMenu() {
       <button type="button" data-add="${item.id}" class="shrink-0 px-3 py-2 bg-white/5 hover:bg-white/10 border border-line rounded-lg text-xs font-black">Ajouter</button>
     </article>`;
   };
-  const food = active.filter((i) => i.category === 'food');
-  const drink = active.filter((i) => i.category === 'drink');
-  $('foodList').innerHTML = food.length ? food.map(card).join('') : '<p class="text-xs text-gray-500">Rien pour le moment.</p>';
-  $('drinkList').innerHTML = drink.length ? drink.map(card).join('') : '<p class="text-xs text-gray-500">Rien pour le moment.</p>';
+  $('menuGroups').innerHTML = GROUPS.map((group) => {
+    const list = active.filter((i) => i.category === group.id);
+    if (!list.length) return '';
+    return `
+      <div>
+        <h2 class="text-sm font-black uppercase tracking-wider text-white mb-3">${esc(group.label)}</h2>
+        <div class="grid sm:grid-cols-2 gap-3">${list.map(card).join('')}</div>
+      </div>`;
+  }).join('') || '<p class="text-xs text-gray-500">Rien pour le moment.</p>';
   paintCart();
 }
 
@@ -319,7 +334,10 @@ function paintMenuAdmin() {
       ${src ? `<img src="${esc(src)}" alt="" class="h-16 w-16 shrink-0 rounded-xl object-cover">` : '<div class="h-16 w-16 shrink-0 rounded-xl bg-gray-100"></div>'}
       <div class="min-w-0 flex-1">
         <p class="font-black truncate ${item.active ? '' : 'line-through text-gray-400'}">${esc(item.name)}</p>
-        <p class="text-sm text-gray-500">${item.category === 'drink' ? 'Boisson' : 'Nourriture'} · ${euros(item.price_cents)}</p>
+        <p class="text-sm text-gray-500">${esc(groupLabel(item.category))} · ${euros(item.price_cents)}</p>
+        <select data-set-cat="${item.id}" class="mt-2 min-h-10 rounded-lg border border-gray-300 px-2 text-sm">
+          ${GROUPS.map((g) => `<option value="${g.id}" ${item.category === g.id ? 'selected' : ''}>${esc(g.label)}</option>`).join('')}
+        </select>
       </div>
       <div class="flex gap-2 shrink-0">
         <label class="min-h-12 px-4 rounded-xl border border-gray-300 font-black text-sm flex items-center cursor-pointer">
@@ -455,6 +473,13 @@ document.body.addEventListener('click', async (event) => {
 });
 
 document.body.addEventListener('change', async (event) => {
+  const cat = event.target.closest('[data-set-cat]');
+  if (cat && staff) {
+    const { error } = await db.from('nvg_resto_items').update({ category: cat.value }).eq('id', cat.dataset.setCat);
+    if (error) showMsg('itemMsg', 'Groupe refusé. Lance le SQL des groupes si ce n’est pas déjà fait.', false);
+    else await refreshMenu();
+    return;
+  }
   const input = event.target.closest('[data-photo]');
   if (!input || !staff || !input.files?.[0]) return;
   const id = input.dataset.photo;
