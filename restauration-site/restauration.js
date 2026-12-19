@@ -14,15 +14,14 @@ const STATUS = {
 };
 const NEXT = { recue: 'preparation', preparation: 'prete', prete: 'servie' };
 
-const TILES = ['#ef4444', '#f59e0b', '#22c55e', '#3b82f6', '#a855f7', '#ec4899', '#14b8a6', '#f97316'];
 const GROUPS = [
-  { id: 'boisson-froide', label: 'Boissons froides', dot: 'bg-sky-400', dark: 'bg-sky-500/15 text-sky-200 border-sky-400/40', light: 'bg-sky-50 text-sky-800 border-sky-200' },
-  { id: 'boisson-chaude', label: 'Boissons chaudes', dot: 'bg-amber-400', dark: 'bg-amber-500/15 text-amber-200 border-amber-400/40', light: 'bg-amber-50 text-amber-800 border-amber-200' },
-  { id: 'froid', label: 'Plats froids', dot: 'bg-cyan-400', dark: 'bg-cyan-500/15 text-cyan-200 border-cyan-400/40', light: 'bg-cyan-50 text-cyan-800 border-cyan-200' },
-  { id: 'chaud', label: 'Plats chauds', dot: 'bg-red-500', dark: 'bg-red-500/15 text-red-200 border-red-400/40', light: 'bg-red-50 text-red-800 border-red-200' },
-  { id: 'vege', label: 'Plats végétaux', dot: 'bg-green-500', dark: 'bg-green-500/15 text-green-200 border-green-400/40', light: 'bg-green-50 text-green-800 border-green-200' },
-  { id: 'accompagnement', label: 'Accompagnements', dot: 'bg-yellow-400', dark: 'bg-yellow-500/15 text-yellow-200 border-yellow-400/40', light: 'bg-yellow-50 text-yellow-800 border-yellow-200' },
-  { id: 'dessert', label: 'Desserts', dot: 'bg-pink-400', dark: 'bg-pink-500/15 text-pink-200 border-pink-400/40', light: 'bg-pink-50 text-pink-800 border-pink-200' }
+  { id: 'boisson-froide', label: 'Boissons froides', color: '#0ea5e9', ink: '#fff', dot: 'bg-sky-400', dark: 'bg-sky-500/15 text-sky-200 border-sky-400/40', light: 'bg-sky-50 text-sky-800 border-sky-200' },
+  { id: 'boisson-chaude', label: 'Boissons chaudes', color: '#f59e0b', ink: '#fff', dot: 'bg-amber-400', dark: 'bg-amber-500/15 text-amber-200 border-amber-400/40', light: 'bg-amber-50 text-amber-800 border-amber-200' },
+  { id: 'froid', label: 'Plats froids', color: '#06b6d4', ink: '#fff', dot: 'bg-cyan-400', dark: 'bg-cyan-500/15 text-cyan-200 border-cyan-400/40', light: 'bg-cyan-50 text-cyan-800 border-cyan-200' },
+  { id: 'chaud', label: 'Plats chauds', color: '#ef4444', ink: '#fff', dot: 'bg-red-500', dark: 'bg-red-500/15 text-red-200 border-red-400/40', light: 'bg-red-50 text-red-800 border-red-200' },
+  { id: 'vege', label: 'Plats végétaux', color: '#16a34a', ink: '#fff', dot: 'bg-green-500', dark: 'bg-green-500/15 text-green-200 border-green-400/40', light: 'bg-green-50 text-green-800 border-green-200' },
+  { id: 'accompagnement', label: 'Accompagnements', color: '#eab308', ink: '#111827', dot: 'bg-yellow-400', dark: 'bg-yellow-500/15 text-yellow-200 border-yellow-400/40', light: 'bg-yellow-50 text-yellow-800 border-yellow-200' },
+  { id: 'dessert', label: 'Desserts', color: '#ec4899', ink: '#fff', dot: 'bg-pink-400', dark: 'bg-pink-500/15 text-pink-200 border-pink-400/40', light: 'bg-pink-50 text-pink-800 border-pink-200' }
 ];
 function groupLabel(id) {
   return GROUPS.find((g) => g.id === id)?.label || id;
@@ -210,11 +209,12 @@ function fitPos() {
 function paintPos() {
   if (!$('posGrid')) return;
   const active = items.filter((i) => i.active);
-  const tile = (item, i) => {
+  const tile = (item, group) => {
     const src = itemImage(item);
-    const color = TILES[i % TILES.length];
+    const color = group.color || '#6b7280';
+    const ink = group.ink || '#fff';
     return `
-    <button type="button" data-till="${item.id}" style="width:88px" class="flex shrink-0 flex-col overflow-hidden rounded-lg bg-white text-left text-white shadow-sm active:scale-[0.98]">
+    <button type="button" data-till="${item.id}" style="width:88px;color:${ink}" class="flex shrink-0 flex-col overflow-hidden rounded-lg text-left shadow-sm active:scale-[0.98]">
       <span class="relative aspect-square overflow-hidden" style="background:${color}">
         ${src ? `<img src="${esc(src)}" alt="" class="absolute inset-0 h-full w-full object-cover">` : ''}
       </span>
@@ -227,7 +227,7 @@ function paintPos() {
   const block = (group, list) => `
     <section class="max-w-full">
       ${groupHead(group, true, true)}
-      <div class="flex max-w-full flex-wrap gap-1.5">${list.map(tile).join('')}</div>
+      <div class="flex max-w-full flex-wrap gap-1.5">${list.map((item) => tile(item, group)).join('')}</div>
     </section>`;
   const groups = posCat === 'all' ? GROUPS : GROUPS.filter((g) => g.id === posCat);
   let html = groups.map((group) => {
@@ -239,7 +239,7 @@ function paintPos() {
     const known = new Set(GROUPS.map((g) => g.id));
     const other = active.filter((item) => !known.has(itemCategory(item)));
     if (other.length) {
-      html += block({ label: 'À classer', dot: 'bg-gray-400', light: 'bg-gray-100 text-gray-700 border-gray-200' }, other);
+      html += block({ label: 'À classer', color: '#6b7280', ink: '#fff', dot: 'bg-gray-400', light: 'bg-gray-100 text-gray-700 border-gray-200' }, other);
     }
   }
   $('posGrid').innerHTML = html
