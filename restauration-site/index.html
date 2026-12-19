@@ -11,6 +11,19 @@
     tailwind.config = { theme: { extend: { colors: { ink: '#07090e', card: '#121722', line: '#1f293d' } } } }
   </script>
   <style>
+    @font-face {
+      font-family: "Dendritic Voltage";
+      src: url("./fonts/dendritic-voltage.ttf") format("truetype");
+      font-weight: normal;
+      font-style: normal;
+      font-display: swap;
+    }
+    .font-voltage {
+      font-family: "Dendritic Voltage", sans-serif;
+      font-variant-ligatures: common-ligatures;
+      font-feature-settings: "liga" 1, "clig" 1;
+      line-height: 1.15;
+    }
     body { background: #07090e; }
     .tab.on { background: #dc2626; color: #fff; border-color: #dc2626; }
   </style>
@@ -18,10 +31,13 @@
 <body class="min-h-screen text-gray-200 antialiased">
   <header class="border-b border-line bg-ink/90 backdrop-blur sticky top-0 z-30">
     <div class="max-w-5xl mx-auto px-4 py-3 flex items-center justify-between gap-3">
-      <div class="min-w-0">
-        <p class="text-[10px] uppercase tracking-[0.25em] text-amber-400 font-black">Virtual Lan</p>
-        <h1 class="text-lg font-black text-white">Restauration</h1>
-      </div>
+      <a href="./" class="flex items-center gap-3 min-w-0">
+        <img src="./Logos/virtual-lan-rouge.png" alt="Virtual Lan" class="w-12 h-12 shrink-0 object-contain">
+        <div class="min-w-0">
+          <p class="font-voltage text-lg text-white whitespace-nowrap">VIRTUAL LLAN</p>
+          <p class="mt-1 text-[10px] text-amber-400 uppercase font-bold tracking-widest truncate">Normandy Viking Gaming</p>
+        </div>
+      </a>
       <div id="who" class="hidden items-center gap-2 min-w-0">
         <span id="whoName" class="text-xs font-bold text-white truncate max-w-[180px]"></span>
         <button type="button" id="logout" class="px-3 py-2 bg-white/5 hover:bg-white/10 border border-line text-[10px] font-bold rounded-lg">Déconnexion</button>
