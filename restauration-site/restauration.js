@@ -14,12 +14,18 @@ const STATUS = {
 };
 const NEXT = { recue: 'preparation', preparation: 'prete', prete: 'servie' };
 
+const TILES = ['#ef4444', '#f59e0b', '#22c55e', '#3b82f6', '#a855f7', '#ec4899', '#14b8a6', '#f97316'];
+
 let user = null;
 let staff = false;
 let displayName = '';
 let items = [];
 let cart = new Map();
+let till = new Map();
 let view = 'order';
+let posCat = 'all';
+let posMode = 'caisse';
+let queueOrders = [];
 
 function esc(s) {
   return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -48,17 +54,63 @@ function setView(name) {
   view = name;
   document.querySelectorAll('.view-tab').forEach((b) => b.classList.toggle('on', b.dataset.view === name));
   $('view-order').classList.toggle('hidden', name !== 'order');
-  $('view-counter').classList.toggle('hidden', name !== 'counter');
-  if (name === 'counter') refreshCounter();
+  const open = name === 'counter' && staff;
+  $('pos').classList.toggle('hidden', !open);
+  document.body.classList.toggle('pos-open', open);
+  if (open) {
+    setPosMode(posMode);
+    paintPos();
+    refreshCounter();
+  } else if (document.fullscreenElement) {
+    document.exitFullscreen().catch(() => {});
+  }
+}
+
+function setPosMode(mode) {
+  posMode = mode;
+  ['caisse', 'commandes', 'articles'].forEach((id) => {
+    $('pos-' + id).classList.toggle('hidden', id !== mode);
+  });
+  document.querySelectorAll('.pos-mode').forEach((b) => b.classList.toggle('on', b.dataset.pos === mode));
+}
+
+function paintPos() {
+  const active = items.filter((i) => i.active && (posCat === 'all' || i.category === posCat));
+  $('posGrid').innerHTML = active.length ? active.map((item, i) => `
+    <button type="button" data-till="${item.id}" class="min-h-28 rounded-2xl p-4 text-left text-white shadow-sm active:scale-[0.98]" style="background:${TILES[i % TILES.length]}">
+      <span class="block text-lg font-black leading-tight">${esc(item.name)}</span>
+      <span class="block mt-2 text-base font-bold">${euros(item.price_cents)}</span>
+    </button>`).join('') : '<p class="text-sm text-gray-500">Aucun article.</p>';
+  const rows = [];
+  let total = 0;
+  for (const [id, qty] of till) {
+    const item = items.find((it) => it.id === id && it.active);
+    if (!item) { till.delete(id); continue; }
+    total += item.price_cents * qty;
+    rows.push(`
+      <div class="flex items-center gap-2 min-h-14">
+        <button type="button" data-till-dec="${id}" class="w-12 h-12 rounded-xl bg-gray-100 font-black text-xl">−</button>
+        <div class="flex-1 min-w-0">
+          <p class="font-bold truncate">${esc(item.name)}</p>
+          <p class="text-sm text-gray-500">${qty} × ${euros(item.price_cents)}</p>
+        </div>
+        <p class="font-black">${euros(item.price_cents * qty)}</p>
+      </div>`);
+  }
+  $('posTicket').innerHTML = rows.length ? rows.join('') : '<p class="text-gray-400 text-sm">Aucun article. Touche un produit.</p>';
+  $('posTotal').textContent = euros(total);
+  $('posPay').disabled = rows.length === 0;
 }
 
 async function boot() {
   const { data } = await db.auth.getSession();
   user = data.session?.user || null;
   if (!user) {
+    setView('order');
     $('gate').classList.remove('hidden');
     $('app').classList.add('hidden');
     $('who').classList.add('hidden');
+    $('who').classList.remove('flex');
     return;
   }
   const { data: profile } = await db.from('nvg_users')
@@ -88,7 +140,10 @@ async function refreshMenu() {
   if (error) return;
   items = data || [];
   paintMenu();
-  if (staff) paintMenuAdmin();
+  if (staff) {
+    paintMenuAdmin();
+    if (view === 'counter') paintPos();
+  }
 }
 
 function paintMenu() {
@@ -175,33 +230,45 @@ async function refreshCounter() {
     $('queue').innerHTML = '<p class="text-xs text-red-400">File inaccessible.</p>';
     return;
   }
-  const open = (data || []).filter((o) => o.status !== 'servie');
-  const done = (data || []).filter((o) => o.status === 'servie');
-  const btn = (order) => {
+  queueOrders = data || [];
+  const open = queueOrders.filter((o) => o.status !== 'servie');
+  const done = queueOrders.filter((o) => o.status === 'servie');
+  const card = (order) => {
     const next = NEXT[order.status];
-    if (!next) return '';
-    return `<button type="button" data-status="${order.id}" data-next="${next}" class="px-3 py-2 bg-red-600 hover:bg-red-500 text-white text-[10px] font-black uppercase rounded-lg">${esc(STATUS[next])}</button>`;
+    const lines = order.nvg_resto_order_lines || [];
+    return `
+      <article class="bg-white rounded-2xl p-4 shadow-sm border border-gray-200 flex flex-col gap-3 min-h-40">
+        <div class="flex items-start justify-between gap-2">
+          <div>
+            <p class="text-2xl font-black">${ticket(order.ticket)}</p>
+            <p class="font-bold text-gray-700">${esc(order.display_name)}</p>
+          </div>
+          <span class="text-xs font-black uppercase tracking-wider px-3 py-2 rounded-full bg-amber-100 text-amber-800">${esc(STATUS[order.status] || order.status)}</span>
+        </div>
+        <ul class="text-base text-gray-800 space-y-1">${lines.map((l) => `<li>${esc(l.qty)} × ${esc(l.name)}</li>`).join('')}</ul>
+        <p class="text-xl font-black">${euros(order.total_cents)}</p>
+        ${next ? `<button type="button" data-status="${order.id}" data-next="${next}" class="mt-auto min-h-14 rounded-2xl bg-red-600 text-white font-black text-base">${esc(STATUS[next])}</button>` : ''}
+      </article>`;
   };
   const blocks = [];
-  if (!open.length) blocks.push('<p class="text-xs text-gray-500">Aucune commande en cours.</p>');
-  else blocks.push(open.map((o) => orderCard(o, `<div class="pt-1">${btn(o)}</div>`)).join(''));
+  blocks.push(open.length ? open.map(card).join('') : '<p class="text-gray-500">Aucune commande en cours.</p>');
   if (done.length) {
-    blocks.push('<h3 class="text-[11px] font-black uppercase tracking-wider text-gray-500 pt-2">Servies aujourd’hui</h3>');
-    blocks.push(done.slice(-8).reverse().map((o) => orderCard(o)).join(''));
+    blocks.push('<h3 class="md:col-span-2 xl:col-span-3 text-xs font-black uppercase tracking-wider text-gray-500 pt-2">Servies aujourd’hui</h3>');
+    blocks.push(done.slice(-8).reverse().map(card).join(''));
   }
   $('queue').innerHTML = blocks.join('');
 }
 
 function paintMenuAdmin() {
   $('menuAdmin').innerHTML = items.map((item) => `
-    <div class="flex items-center justify-between gap-2 text-sm border border-line rounded-xl px-3 py-2">
+    <div class="flex items-center justify-between gap-2 bg-white border border-gray-200 rounded-2xl px-4 py-3 min-h-16">
       <div class="min-w-0">
-        <p class="font-bold text-white truncate ${item.active ? '' : 'line-through text-gray-500'}">${esc(item.name)}</p>
-        <p class="text-[11px] text-gray-400">${item.category === 'drink' ? 'Boisson' : 'Nourriture'} · ${euros(item.price_cents)}</p>
+        <p class="font-black truncate ${item.active ? '' : 'line-through text-gray-400'}">${esc(item.name)}</p>
+        <p class="text-sm text-gray-500">${item.category === 'drink' ? 'Boisson' : 'Nourriture'} · ${euros(item.price_cents)}</p>
       </div>
-      <div class="flex gap-1 shrink-0">
-        <button type="button" data-toggle="${item.id}" class="px-2 py-1 text-[10px] font-bold rounded-lg border border-line">${item.active ? 'Masquer' : 'Afficher'}</button>
-        <button type="button" data-del="${item.id}" class="px-2 py-1 text-[10px] font-bold rounded-lg border border-line text-red-400">Suppr.</button>
+      <div class="flex gap-2 shrink-0">
+        <button type="button" data-toggle="${item.id}" class="min-h-12 px-4 rounded-xl border border-gray-300 font-black text-sm">${item.active ? 'Masquer' : 'Afficher'}</button>
+        <button type="button" data-del="${item.id}" class="min-h-12 px-4 rounded-xl border border-red-200 text-red-600 font-black text-sm">Suppr.</button>
       </div>
     </div>`).join('');
 }
@@ -232,8 +299,46 @@ document.querySelectorAll('.view-tab').forEach((btn) => {
   btn.addEventListener('click', () => setView(btn.dataset.view));
 });
 
+document.querySelectorAll('.pos-mode').forEach((btn) => {
+  btn.addEventListener('click', () => setPosMode(btn.dataset.pos));
+});
+
+document.querySelectorAll('.pos-cat').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    posCat = btn.dataset.cat;
+    document.querySelectorAll('.pos-cat').forEach((b) => b.classList.toggle('on', b === btn));
+    paintPos();
+  });
+});
+
+$('posClose').addEventListener('click', () => setView('order'));
+$('posClear').addEventListener('click', () => { till.clear(); paintPos(); });
+$('posFull').addEventListener('click', () => {
+  if (!document.fullscreenElement) document.documentElement.requestFullscreen().catch(() => {});
+  else document.exitFullscreen().catch(() => {});
+});
+$('posPay').addEventListener('click', async () => {
+  const lines = [...till.entries()].map(([id, qty]) => ({ id, qty }));
+  if (!lines.length) return;
+  $('posPay').disabled = true;
+  const { data, error } = await db.rpc('nvg_resto_place_order', { p_lines: lines });
+  if (error) {
+    $('posPay').disabled = false;
+    showMsg('posMsg', error.message || 'Ticket refusé.', false);
+    return;
+  }
+  await db.rpc('nvg_resto_set_status', { p_order_id: data.id, p_status: 'servie' });
+  till.clear();
+  paintPos();
+  showMsg('posMsg', 'Encaissé ' + ticket(data.ticket) + ' · ' + euros(data.total_cents), true);
+  $('posPay').disabled = false;
+  await refreshCounter();
+});
+
 document.body.addEventListener('click', async (event) => {
   const add = event.target.closest('[data-add]');
+  const tillAdd = event.target.closest('[data-till]');
+  const tillDec = event.target.closest('[data-till-dec]');
   const inc = event.target.closest('[data-inc]');
   const dec = event.target.closest('[data-dec]');
   const status = event.target.closest('[data-status]');
@@ -243,6 +348,17 @@ document.body.addEventListener('click', async (event) => {
     const id = add.dataset.add;
     cart.set(id, Math.min(20, (cart.get(id) || 0) + 1));
     paintCart();
+  }
+  if (tillAdd) {
+    const id = tillAdd.dataset.till;
+    till.set(id, Math.min(20, (till.get(id) || 0) + 1));
+    paintPos();
+  }
+  if (tillDec) {
+    const id = tillDec.dataset.tillDec;
+    const n = (till.get(id) || 0) - 1;
+    if (n < 1) till.delete(id); else till.set(id, n);
+    paintPos();
   }
   if (inc) {
     const id = inc.dataset.inc;
@@ -271,6 +387,7 @@ document.body.addEventListener('click', async (event) => {
   if (del && staff) {
     await db.from('nvg_resto_items').delete().eq('id', del.dataset.del);
     cart.delete(del.dataset.del);
+    till.delete(del.dataset.del);
     await refreshMenu();
   }
 });
