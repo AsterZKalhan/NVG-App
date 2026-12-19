@@ -32,7 +32,8 @@ let displayName = '';
 let items = [];
 let cart = new Map();
 let till = new Map();
-let view = 'order';
+const caissePage = document.body.dataset.page === 'caisse';
+let view = caissePage ? 'counter' : 'order';
 let posCat = 'all';
 let posMode = 'caisse';
 let queueOrders = [];
@@ -94,8 +95,19 @@ function parseEuros(raw) {
   return Math.round(n * 100);
 }
 
+function showQueueMsg(text, ok) {
+  const el = $('queueMsg');
+  if (!el) return;
+  el.textContent = text || '';
+  el.classList.toggle('hidden', !text);
+  el.classList.toggle('text-emerald-700', !!ok);
+  el.classList.toggle('text-red-600', !ok);
+  el.classList.toggle('text-gray-500', !text);
+}
+
 function showMsg(id, text, ok) {
   const el = $(id);
+  if (!el) return;
   el.textContent = text || '';
   el.classList.toggle('hidden', !text);
   el.classList.toggle('text-emerald-400', !!ok);
@@ -104,10 +116,12 @@ function showMsg(id, text, ok) {
 
 function setView(name) {
   view = name;
-  document.querySelectorAll('.view-tab').forEach((b) => b.classList.toggle('on', b.dataset.view === name));
-  $('view-order').classList.toggle('hidden', name !== 'order');
+  const order = $('view-order');
+  if (order) order.classList.toggle('hidden', name !== 'order');
+  const pos = $('pos');
+  if (!pos) return;
   const open = name === 'counter' && staff;
-  $('pos').classList.toggle('hidden', !open);
+  pos.classList.toggle('hidden', !open);
   document.body.classList.toggle('pos-open', open);
   if (open) {
     setPosMode(posMode);
@@ -124,9 +138,29 @@ function setPosMode(mode) {
     $('pos-' + id).classList.toggle('hidden', id !== mode);
   });
   document.querySelectorAll('.pos-mode').forEach((b) => b.classList.toggle('on', b.dataset.pos === mode));
+  if (mode === 'commandes') requestAnimationFrame(fitQueues);
+}
+
+function fitQueue(el) {
+  if (!el) return;
+  el.style.zoom = '1';
+  const host = el.parentElement;
+  if (!host || !el.querySelector('article')) return;
+  const style = getComputedStyle(host);
+  const available = host.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
+  const needed = el.scrollHeight;
+  if (available > 0 && needed > available + 1) {
+    el.style.zoom = String(Math.max(0.5, available / needed));
+  }
+}
+
+function fitQueues() {
+  fitQueue($('queueOpen'));
+  fitQueue($('queueDone'));
 }
 
 function paintPos() {
+  if (!$('posGrid')) return;
   const active = items.filter((i) => i.active);
   const tile = (item, i) => {
     const src = itemImage(item);
@@ -185,17 +219,7 @@ function paintPos() {
   $('posPay').disabled = rows.length === 0;
 }
 
-async function boot() {
-  const { data } = await db.auth.getSession();
-  user = data.session?.user || null;
-  if (!user) {
-    setView('order');
-    $('gate').classList.remove('hidden');
-    $('app').classList.add('hidden');
-    $('who').classList.add('hidden');
-    $('who').classList.remove('flex');
-    return;
-  }
+async function loadProfile() {
   const { data: profile } = await db.from('nvg_users')
     .select('name, rank, role, account_kind')
     .eq('id', user.id)
@@ -203,16 +227,60 @@ async function boot() {
   displayName = profile?.name || 'Joueur';
   const { data: staffFlag, error: staffError } = await db.rpc('nvg_resto_is_staff');
   staff = !staffError && staffFlag === true;
+}
+
+async function bootOrder() {
+  if (!user) {
+    $('gate').classList.remove('hidden');
+    $('app').classList.add('hidden');
+    $('who').classList.add('hidden');
+    $('who').classList.remove('flex');
+    return;
+  }
+  await loadProfile();
   $('gate').classList.add('hidden');
   $('app').classList.remove('hidden');
   $('who').classList.remove('hidden');
   $('who').classList.add('flex');
-  $('whoName').textContent = displayName + (staff ? ' · comptoir' : '');
-  $('tabCounter').classList.toggle('hidden', !staff);
-  if (!staff && view === 'counter') setView('order');
+  $('whoName').textContent = displayName;
   await refreshMenu();
   await refreshMine();
-  if (staff && view === 'counter') await refreshCounter();
+}
+
+async function bootCaisse() {
+  const gate = $('gate');
+  const denied = $('denied');
+  const pos = $('pos');
+  if (!user) {
+    gate.classList.remove('hidden');
+    denied.classList.add('hidden');
+    pos.classList.add('hidden');
+    return;
+  }
+  await loadProfile();
+  gate.classList.add('hidden');
+  if (!staff) {
+    denied.classList.remove('hidden');
+    pos.classList.add('hidden');
+    $('deniedName').textContent = displayName;
+    return;
+  }
+  denied.classList.add('hidden');
+  pos.classList.remove('hidden');
+  setPosMode(posMode);
+  await refreshMenu();
+  await refreshCounter();
+}
+
+async function boot() {
+  const { data } = await db.auth.getSession();
+  user = data.session?.user || null;
+  if (!user) {
+    staff = false;
+    displayName = '';
+  }
+  if (caissePage) await bootCaisse();
+  else await bootOrder();
 }
 
 async function refreshMenu() {
@@ -223,13 +291,14 @@ async function refreshMenu() {
   if (error) return;
   items = data || [];
   paintMenu();
-  if (staff) {
+  if (staff && caissePage) {
     paintMenuAdmin();
-    if (view === 'counter') paintPos();
+    paintPos();
   }
 }
 
 function paintMenu() {
+  if (!$('menuGroups')) return;
   const active = items.filter((i) => i.active);
   const card = (item) => {
     const src = itemImage(item);
@@ -256,6 +325,7 @@ function paintMenu() {
 }
 
 function paintCart() {
+  if (!$('cart')) return;
   const rows = [];
   let total = 0;
   for (const [id, qty] of cart) {
@@ -295,7 +365,7 @@ function orderCard(order, actions) {
 }
 
 async function refreshMine() {
-  if (!user) return;
+  if (!user || !$('mine')) return;
   const { data, error } = await db.from('nvg_resto_orders')
     .select('id,ticket,display_name,status,total_cents,created_at,nvg_resto_order_lines(name,qty,price_cents)')
     .eq('user_id', user.id)
@@ -319,7 +389,9 @@ async function refreshCounter() {
     .gte('created_at', since.toISOString())
     .order('created_at', { ascending: true });
   if (error) {
-    $('queue').innerHTML = '<p class="text-xs text-red-400">File inaccessible.</p>';
+    showQueueMsg('File inaccessible.', false);
+    $('queueOpen').innerHTML = '';
+    $('queueDone').innerHTML = '';
     return;
   }
   queueOrders = data || [];
@@ -327,31 +399,40 @@ async function refreshCounter() {
   const done = queueOrders.filter((o) => o.status === 'servie');
   const card = (order) => {
     const next = NEXT[order.status];
+    const served = order.status === 'servie';
     const lines = order.nvg_resto_order_lines || [];
+    const badge = served
+      ? 'bg-emerald-100 text-emerald-800'
+      : 'bg-amber-100 text-amber-800';
     return `
-      <article class="bg-white rounded-2xl p-4 shadow-sm border border-gray-200 flex flex-col gap-3 min-h-40">
+      <article class="shrink-0 bg-white rounded-xl px-3 py-2 shadow-sm border ${served ? 'border-emerald-200' : 'border-gray-200'} flex flex-col gap-1">
         <div class="flex items-start justify-between gap-2">
-          <div>
-            <p class="text-2xl font-black">${ticket(order.ticket)}</p>
-            <p class="font-bold text-gray-700">${esc(order.display_name)}</p>
+          <div class="min-w-0">
+            <p class="text-base font-black leading-tight">${ticket(order.ticket)} <span class="font-bold text-gray-700">${esc(order.display_name)}</span></p>
           </div>
-          <span class="text-xs font-black uppercase tracking-wider px-3 py-2 rounded-full bg-amber-100 text-amber-800">${esc(STATUS[order.status] || order.status)}</span>
+          <span class="shrink-0 text-[10px] font-black uppercase tracking-wider px-2 py-1 rounded-full ${badge}">${esc(STATUS[order.status] || order.status)}</span>
         </div>
-        <ul class="text-base text-gray-800 space-y-1">${lines.map((l) => `<li>${esc(l.qty)} × ${esc(l.name)}</li>`).join('')}</ul>
-        <p class="text-xl font-black">${euros(order.total_cents)}</p>
-        ${next ? `<button type="button" data-status="${order.id}" data-next="${next}" class="mt-auto min-h-14 rounded-2xl bg-red-600 text-white font-black text-base">${esc(STATUS[next])}</button>` : ''}
+        <ul class="text-xs text-gray-700 leading-tight">${lines.map((l) => `<li>${esc(l.qty)} × ${esc(l.name)}</li>`).join('')}</ul>
+        <div class="flex items-center gap-2">
+          <p class="text-sm font-black">${euros(order.total_cents)}</p>
+          ${next ? `<button type="button" data-status="${order.id}" data-next="${next}" class="flex-1 min-h-9 rounded-lg bg-red-600 text-white font-black text-xs">${esc(STATUS[next])}</button>` : ''}
+          <button type="button" data-drop="${order.id}" class="${next ? '' : 'flex-1 '}min-h-9 px-3 rounded-lg border border-red-200 text-red-600 font-black text-xs">Supprimer</button>
+        </div>
       </article>`;
   };
-  const blocks = [];
-  blocks.push(open.length ? open.map(card).join('') : '<p class="text-gray-500">Aucune commande en cours.</p>');
-  if (done.length) {
-    blocks.push('<h3 class="md:col-span-2 xl:col-span-3 text-xs font-black uppercase tracking-wider text-gray-500 pt-2">Servies aujourd’hui</h3>');
-    blocks.push(done.slice(-8).reverse().map(card).join(''));
-  }
-  $('queue').innerHTML = blocks.join('');
+  $('queueOpen').innerHTML = open.length
+    ? open.map(card).join('')
+    : '<p class="text-gray-500">Aucune commande en cours.</p>';
+  $('queueDone').innerHTML = done.length
+    ? done.slice().reverse().map(card).join('')
+    : '<p class="text-emerald-800/70">Aucune commande servie.</p>';
+  requestAnimationFrame(fitQueues);
 }
 
+window.addEventListener('resize', fitQueues);
+
 function paintMenuAdmin() {
+  if (!$('menuAdmin')) return;
   $('menuAdmin').innerHTML = items.map((item) => {
     const src = itemImage(item);
     return `
@@ -376,7 +457,12 @@ function paintMenuAdmin() {
   }).join('');
 }
 
-$('loginForm').addEventListener('submit', async (event) => {
+function bind(id, type, fn) {
+  const el = $(id);
+  if (el) el.addEventListener(type, fn);
+}
+
+bind('loginForm', 'submit', async (event) => {
   event.preventDefault();
   showMsg('loginError', '');
   const { error } = await db.auth.signInWithPassword({
@@ -390,12 +476,15 @@ $('loginForm').addEventListener('submit', async (event) => {
   await boot();
 });
 
-$('logout').addEventListener('click', async () => {
-  cart.clear();
-  await db.auth.signOut();
-  user = null;
-  staff = false;
-  await boot();
+document.querySelectorAll('[data-logout]').forEach((btn) => {
+  btn.addEventListener('click', async () => {
+    cart.clear();
+    till.clear();
+    await db.auth.signOut();
+    user = null;
+    staff = false;
+    await boot();
+  });
 });
 
 document.querySelectorAll('.view-tab').forEach((btn) => {
@@ -414,13 +503,25 @@ document.querySelectorAll('.pos-cat').forEach((btn) => {
   });
 });
 
-$('posClose').addEventListener('click', () => setView('order'));
-$('posClear').addEventListener('click', () => { till.clear(); paintPos(); });
-$('posFull').addEventListener('click', () => {
+bind('clearServed', 'click', async () => {
+  if (!staff) return;
+  if (!confirm('Effacer toutes les commandes servies, y compris celles des jours précédents ?')) return;
+  const { error, data } = await db.rpc('nvg_resto_clear_served');
+  if (error) {
+    showQueueMsg('Suppression refusée. Lance le SQL de suppression des commandes si ce n’est pas déjà fait.', false);
+    return;
+  }
+  const n = Number(data) || 0;
+  showQueueMsg(n + (n > 1 ? ' commandes servies effacées.' : ' commande servie effacée.'), true);
+  await refreshCounter();
+  await refreshMine();
+});
+bind('posClear', 'click', () => { till.clear(); paintPos(); });
+bind('posFull', 'click', () => {
   if (!document.fullscreenElement) document.documentElement.requestFullscreen().catch(() => {});
   else document.exitFullscreen().catch(() => {});
 });
-$('posPay').addEventListener('click', async () => {
+bind('posPay', 'click', async () => {
   const lines = [...till.entries()].map(([id, qty]) => ({ id, qty }));
   if (!lines.length) return;
   $('posPay').disabled = true;
@@ -481,6 +582,18 @@ document.body.addEventListener('click', async (event) => {
     });
     if (!error) await refreshCounter();
   }
+  const drop = event.target.closest('[data-drop]');
+  if (drop && staff) {
+    const order = queueOrders.find((o) => o.id === drop.dataset.drop);
+    if (!order || !confirm('Supprimer le ticket ' + ticket(order.ticket) + ' ?')) return;
+    const { error } = await db.rpc('nvg_resto_delete_order', { p_order_id: order.id });
+    if (error) showQueueMsg('Suppression refusée. Lance le SQL de suppression des commandes si ce n’est pas déjà fait.', false);
+    else {
+      showQueueMsg('Ticket ' + ticket(order.ticket) + ' supprimé.', true);
+      await refreshCounter();
+      await refreshMine();
+    }
+  }
   if (toggle && staff) {
     const item = items.find((i) => i.id === toggle.dataset.toggle);
     if (!item) return;
@@ -518,7 +631,7 @@ document.body.addEventListener('change', async (event) => {
   input.value = '';
 });
 
-$('sendOrder').addEventListener('click', async () => {
+bind('sendOrder', 'click', async () => {
   const lines = [...cart.entries()].map(([id, qty]) => ({ id, qty }));
   if (!lines.length) return;
   $('sendOrder').disabled = true;
@@ -534,7 +647,7 @@ $('sendOrder').addEventListener('click', async () => {
   await refreshMine();
 });
 
-$('itemForm').addEventListener('submit', async (event) => {
+bind('itemForm', 'submit', async (event) => {
   event.preventDefault();
   if (!staff) return;
   const cents = parseEuros($('itemPrice').value);
@@ -570,8 +683,8 @@ $('itemForm').addEventListener('submit', async (event) => {
 
 setInterval(() => {
   if (!user) return;
-  refreshMine();
-  if (staff && view === 'counter') refreshCounter();
+  if (!caissePage) refreshMine();
+  if (caissePage && staff) refreshCounter();
 }, 4000);
 
 db.auth.onAuthStateChange((event) => {
